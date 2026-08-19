@@ -9,12 +9,6 @@ def _check_host(host: str) -> None:
     if "://" in host:
         print("[LOAD] WARNING: DB_HOST looks like a full URL. It must be "
               "only the hostname (no postgres://, user, or port).")
-    elif "." not in host:
-        print("[LOAD] WARNING: DB_HOST has no domain part, so it looks like "
-              "a Render INTERNAL hostname (dpg-xxx-a). GitHub Actions needs "
-              "the EXTERNAL hostname: dpg-xxx-a.<region>-postgres.render.com")
-    elif not host.endswith(".render.com"):
-        print("[LOAD] NOTE: DB_HOST does not end with .render.com")
     import socket
     try:
         addr = socket.getaddrinfo(host, None)[0][4][0]
@@ -39,24 +33,14 @@ def get_connection():
 
     _check_host(base["host"])
 
-    # Render's SNI proxy drops TLS 1.3 ClientHellos that exceed one TCP
-    # segment (OpenSSL 3.5+ post-quantum key exchange), so fall back to
-    # TLS 1.2, whose ClientHello is always small.
-    strategies = [
-        {"sslmode": "require", "gssencmode": "disable"},
-        {"sslmode": "require", "gssencmode": "disable",
-         "ssl_max_protocol_version": "TLSv1.2"},
-    ]
     last_err = None
     for attempt in range(1, 4):
-        for params in strategies:
-            desc = ", ".join(f"{k}={v}" for k, v in params.items())
-            print(f"[LOAD] Connecting (attempt {attempt}: {desc})")
-            try:
-                return psycopg2.connect(**base, **params)
-            except psycopg2.OperationalError as e:
-                last_err = e
-                print(f"[LOAD] Connection failed: {e}")
+        print(f"[LOAD] Connecting (attempt {attempt}: sslmode=require)")
+        try:
+            return psycopg2.connect(sslmode="require", **base)
+        except psycopg2.OperationalError as e:
+            last_err = e
+            print(f"[LOAD] Connection failed: {e}")
         time.sleep(5 * attempt)
     raise last_err
 
