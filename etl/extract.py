@@ -143,7 +143,7 @@ def scrape_philosopher(url: str) -> dict:
     ]
     for selector in selectors:
         for p in soup.select(selector):
-            text = p.get_text(strip=True)
+            text = p.get_text(" ", strip=True)
             if len(text) > 30:
                 intro = clean_text(text)
                 break
