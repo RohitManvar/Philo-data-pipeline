@@ -15,7 +15,9 @@ def create_slug(name: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    text = re.sub(r"\[\d+\]", "", text)
+    text = re.sub(r"\[\s*\d+\s*\]", "", text)
+    text = re.sub(r"\s+([,.;:)\]])", r"\1", text)  # no space before punctuation
+    text = re.sub(r"([(\[])\s+", r"\1", text)       # no space after opening bracket
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -134,6 +136,11 @@ def scrape_philosopher(url: str) -> dict:
 
     name = soup.find("h1").get_text(strip=True)
     slug = create_slug(name)
+
+    # Strip citation markers and pronunciation-audio clutter that would
+    # otherwise leave stray brackets/spaces in the extracted text.
+    for tag in soup.select("sup.reference, sup.ext-phonos-attribution, .ext-phonos, style"):
+        tag.decompose()
 
     # First meaningful paragraph — try multiple selectors for varied page structures
     intro = ""
