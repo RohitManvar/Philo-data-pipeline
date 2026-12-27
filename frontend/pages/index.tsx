@@ -2,7 +2,7 @@ import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   fetchDailyPhilosopher, fetchEras, fetchPhilosophers, fetchRandomPhilosopher, fetchSchools,
   Philosopher, PhilosopherList,
@@ -91,6 +91,16 @@ export default function Home({ initial, view }: { initial: HomeData | null; view
   const pages = data ? Math.ceil(data.result.total / data.result.limit) : 0;
   const title = q ? `Results for “${q}”` : era ? `${era} philosophy` : school || "From the archive";
 
+  // On phones the era tabs scroll sideways: keep the chosen one in view.
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = tabs.current;
+    const chosen = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (!nav || !chosen) return;
+    const offset = chosen.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    nav.scrollLeft += offset - (nav.clientWidth - chosen.offsetWidth) / 2;
+  }, [era]);
+
   const surpriseMe = async () => {
     setSurprise("busy");
     try {
@@ -113,7 +123,7 @@ export default function Home({ initial, view }: { initial: HomeData | null; view
       <div className="shell">
         {frontPage && <Masthead />}
 
-        <nav className="tabs" aria-label="Eras">
+        <nav ref={tabs} className="tabs" aria-label="Eras">
           <Link href="/" aria-current={!filtered ? "page" : undefined}>All</Link>
           {eras.map((e) => (
             <Link key={e} href={urlFor({ era: e })} aria-current={e === era ? "page" : undefined}>{e}</Link>
