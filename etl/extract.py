@@ -175,7 +175,9 @@ def scrape_philosopher(url: str) -> dict:
             if not header or not value:
                 continue
             key = header.get_text(strip=True).lower()
-            val = clean_text(value.get_text(" ", strip=True))
+            # Infobox lists carry no separators, so join their items explicitly.
+            items = [li.get_text(" ", strip=True) for li in value.find_all("li") if not li.find("li")]
+            val = clean_text(" · ".join(items) if items else value.get_text(" ", strip=True))
 
             # Exact match: "Literal meaning" and "Venerated in" also contain "era".
             if key == "era":

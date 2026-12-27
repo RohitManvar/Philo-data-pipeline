@@ -1,38 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { forward, requireEmail } from "../../../lib/savedServer";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const { slug } = req.query as { slug: string };
-
-  if (req.method === "GET") {
-    const r = await fetch(`${API}/saved/${encodeURIComponent(slug)}`);
-    const data = await r.json();
-    return res.status(r.status).json(data);
+  if (req.method !== "PATCH" && req.method !== "DELETE") {
+    return res.status(405).json({ detail: "Method Not Allowed" });
   }
+  const email = await requireEmail(req, res);
+  if (!email) return;
 
-  if (req.method === "PATCH") {
-    const { email, note } = req.body;
-    const r = await fetch(
-      `${API}/saved/${encodeURIComponent(email)}/${encodeURIComponent(slug)}/note`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note }),
-      }
-    );
-    const data = await r.json();
-    return res.status(r.status).json(data);
-  }
-
-  if (req.method === "DELETE") {
-    const { email } = req.body;
-    const r = await fetch(`${API}/saved/${encodeURIComponent(email)}/${encodeURIComponent(slug)}`, {
-      method: "DELETE",
-    });
-    const data = await r.json();
-    return res.status(r.status).json(data);
-  }
-
-  res.status(405).json({ detail: "Method Not Allowed" });
+  const path = `/${encodeURIComponent(email)}/${encodeURIComponent(req.query.slug as string)}`;
+  if (req.method === "DELETE") return forward(res, path, "DELETE");
+  return forward(res, `${path}/note`, "PATCH", { note: req.body?.note });
 }

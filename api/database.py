@@ -10,7 +10,9 @@ DB_URL = os.getenv("DATABASE_URL") or (
     f"{os.getenv('DB_NAME', 'philo_db')}"
 )
 
-engine = create_engine(DB_URL)
+# Neon closes idle connections when it suspends. Test each pooled connection
+# before use so the first request after a quiet spell doesn't fail.
+engine = create_engine(DB_URL, pool_pre_ping=True, pool_recycle=300)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

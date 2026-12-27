@@ -30,6 +30,8 @@ def clean_text(text: str | None) -> str | None:
 
 def transform_record(raw: dict) -> dict | None:
     name = clean_text(raw.get("philosopher_name"))
+    if name:  # Wikipedia's "(philosopher)" qualifier; the slug keeps it, so URLs stay unique
+        name = re.sub(r"\s+\([^)]*\)$", "", name)
     slug = raw.get("slug")
     intro = clean_text(raw.get("intro"))
 

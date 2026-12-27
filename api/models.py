@@ -2,16 +2,6 @@ from sqlalchemy import Column, Integer, Text, TIMESTAMP, UniqueConstraint, func
 from database import Base
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id            = Column(Integer, primary_key=True, index=True)
-    email         = Column(Text, unique=True, nullable=False, index=True)
-    username      = Column(Text, unique=True, nullable=False)
-    password_hash = Column(Text, nullable=False)
-    created_at    = Column(TIMESTAMP, server_default=func.now())
-
-
 class SavedPhilosopher(Base):
     __tablename__ = "saved_philosophers"
     __table_args__ = (UniqueConstraint("user_email", "slug"),)

@@ -1,3 +1,5 @@
+import { knownEra } from "./eras";
+
 /** Strip Wikipedia citation brackets like [1], [a], [nb 2], etc. */
 export function cleanText(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -7,30 +9,81 @@ export function cleanText(raw: string | null | undefined): string {
     // Strip non-Latin scripts (Hebrew, Arabic, CJK, Devanagari, etc.)
     .replace(/[֐-׿؀-ۿऀ-ॿ一-鿿぀-ヿ가-힯]+/g, "")
     .replace(/\s+/g, " ")
+    .replace(/" ([^"]+) "/g, '"$1"')            // " Freddie " → "Freddie"
     .trim();
 }
 
-/** Extract a clean year or short date from a raw Wikipedia birth/death string. */
-export function cleanDate(raw: string | null | undefined): string {
+/** Reduce a raw Wikipedia birth/death string to a year: "1724", "c. 428 BC", "4th century BC". */
+export function year(raw: string | null | undefined): string {
   if (!raw) return "";
-  let s = raw
-    .replace(/\(\s*\d{4}-\d{2}-\d{2}\s*\)/g, "")
-    .replace(/\[[^\]]{0,10}\]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const circa = /\b(c\.|circa|ca\.)/i.test(raw) ? "c. " : "";
+  const era = raw.match(/\b(\d{1,4})(?:\s*[–/-]\s*\d+)?\s*(BCE?|CE|AD)\b/);
+  if (era) return `${circa}${era[1]} ${era[2]}`;
+  const plain = raw.match(/\b\d{4}\b/);
+  if (plain) return `${circa}${plain[0]}`;
+  const century = raw.match(/\b\d{1,2}(?:st|nd|rd|th)[\s-]century(?:\s*(?:BCE?|CE|AD))?/i);
+  if (century) return century[0];
+  const early = raw.match(/\b\d{3}\b/);
+  return early ? `${circa}${early[0]}` : "";
+}
 
-  // Take text before the first newline or location separator
-  s = s.split(/\n/)[0].trim();
+export function lifespan(p: { birth: string | null; death: string | null }): string {
+  const born = year(p.birth);
+  const died = year(p.death);
+  if (born && died) return `${born} – ${died}`;
+  if (born) return `Born ${born}`;
+  return died ? `Died ${died}` : "";
+}
 
-  // Try to match a full date like "11 May 1895" or "May 11, 1895"
-  const full = s.match(/\d{1,2}\s+\w+\s+\d{4}|\w+\s+\d{1,2},?\s+\d{4}/);
-  if (full) return full[0];
+/** One line of facts: "Ancient, 384 BC – 322 BC" or "Contemporary, born 1955". */
+export function factLine(p: { era: string | null; birth: string | null; death: string | null }): string {
+  const life = lifespan(p);
+  const era = knownEra(p.era);
+  return era && life ? `${era}, ${life.replace(/^(Born|Died)/, (w) => w.toLowerCase())}` : era || life;
+}
 
-  // Fall back to a 4-digit year
-  const year = s.match(/\d{4}/);
-  if (year) return year[0];
+/** Drop bracketed asides (pronunciations, native names, dates), including nested ones. */
+export function withoutAsides(text: string): string {
+  let out = text;
+  let previous;
+  do {
+    previous = out;
+    out = out.replace(/\s*\([^()]*\)/g, "");
+  } while (out !== previous);
+  return out.replace(/\s+([,.;:])/g, "$1");
+}
 
-  return s.slice(0, 30);
+/** Split off the first sentence without tripping on "c.", "St." or initials. */
+export function splitLede(text: string): [string, string] {
+  const ends = /[.!?]["”’]?\s+(?=["“‘]?[A-Z])/g;
+  let m: RegExpExecArray | null;
+  while ((m = ends.exec(text))) {
+    const word = text.slice(0, m.index).split(/[\s(.]/).pop() || "";
+    if (word.length < 2 || /^(St|Dr|Mr|Mrs|Ms|Prof|Jr|Sr|vs|ca|fl)$/.test(word)) continue;
+    const cut = m.index + m[0].length;
+    return [text.slice(0, cut).trim(), text.slice(cut)];
+  }
+  return [text, ""];
+}
+
+/** Turn an infobox value into list items. */
+export function splitList(raw: string | null | undefined): string[] {
+  const text = cleanText(raw);
+  if (!text) return [];
+  const parts = text.split(/\s*[,·;]\s*/).filter(Boolean);
+  if (parts.length > 1 || text.length < 40) return parts;
+
+  // Older records lost their separators: "Theory of forms Platonic love".
+  // A capital after a lowercase word starts a new item, unless it follows "of", "the"…
+  const items: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = items[items.length - 1];
+    const tail = last?.split(" ").pop() || "";
+    const startsItem = /^[A-Z]/.test(word) && /[a-z)]$/.test(tail) && !/^(of|the|and|in|to|a|de|on|for|as)$/.test(tail);
+    if (!last || startsItem) items.push(word);
+    else items[items.length - 1] = `${last} ${word}`;
+  }
+  return items;
 }
 
 /** Force image URL to HTTPS to avoid mixed-content blocks on Vercel. */

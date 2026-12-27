@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from datetime import date
 
 import sys
@@ -21,7 +21,7 @@ def list_philosophers(
 ):
     offset = (page - 1) * limit
     total = db.query(func.count(Philosopher.id)).scalar()
-    items = db.query(Philosopher).offset(offset).limit(limit).all()
+    items = db.query(Philosopher).order_by(Philosopher.id).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
@@ -42,7 +42,9 @@ def search_philosophers(
         )
     )
     total = query.count()
-    items = query.offset(offset).limit(limit).all()
+    # People whose name matches come before people who merely mention the term.
+    name_first = case((Philosopher.philosopher_name.ilike(pattern), 0), else_=1)
+    items = query.order_by(name_first, Philosopher.id).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
@@ -61,7 +63,7 @@ def filter_philosophers(
     if school:
         query = query.filter(Philosopher.school.ilike(f"%{school}%"))
     total = query.count()
-    items = query.offset(offset).limit(limit).all()
+    items = query.order_by(Philosopher.id).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
@@ -75,14 +77,17 @@ def random_philosopher(db: Session = Depends(get_db)):
 
 @router.get("/daily", response_model=PhilosopherOut)
 def daily_philosopher(db: Session = Depends(get_db)):
-    total = db.query(func.count(Philosopher.id)).scalar()
-    if not total:
-        raise HTTPException(status_code=404, detail="No philosophers found")
-    day_index = date.today().toordinal() % total
-    item = db.query(Philosopher).order_by(Philosopher.id).offset(day_index).first()
-    if not item:
-        raise HTTPException(status_code=404, detail="Not found")
-    return item
+    # The front page leads with this entry, so pick from the complete ones.
+    everyone = db.query(Philosopher)
+    complete = everyone.filter(
+        Philosopher.image_url.isnot(None), Philosopher.main_ideas.isnot(None)
+    )
+    for query in (complete, everyone):
+        total = query.count()
+        if total:
+            day_index = date.today().toordinal() % total
+            return query.order_by(Philosopher.id).offset(day_index).first()
+    raise HTTPException(status_code=404, detail="No philosophers found")
 
 
 @router.get("/{slug}", response_model=PhilosopherOut)
