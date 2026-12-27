@@ -7,7 +7,7 @@ import pytest
 
 from extract import read_list
 from transform import (
-    QualityError, check_quality, choose_slugs, clean_intro, era_of, infobox_lists, summarise_date,
+    QualityError, check_quality, choose_slugs, clean_intro, clean_schools, era_of, infobox_lists, summarise_date,
 )
 
 
@@ -18,7 +18,9 @@ from transform import (
     ({("-0427-01-01T00:00:00Z", 9), ("-0423-01-01T00:00:00Z", 9)}, ("c. 424 BC", -424)),
     ({("0150-01-01T00:00:00Z", 7)}, ("2nd century", 150)),
     ({("-0350-01-01T00:00:00Z", 7)}, ("4th century BC", -350)),
-    ({("1340-01-01T00:00:00Z", 8)}, ("c. 1340", 1340)),
+    ({("1340-01-01T00:00:00Z", 8)}, ("1340s", 1340)),
+    ({("-0428-01-01T00:00:00Z", 8)}, ("420s BC", -429)),
+    ({("-0500-01-01T00:00:00Z", 6)}, (None, -501)),
     (set(), (None, None)),
 ])
 def test_dates(values, expected):
@@ -45,6 +47,11 @@ def test_eras(birth, death, era):
 def test_infobox_lists(markup):
     page = "{{short description|x}}\n{{Infobox philosopher\n| notable_ideas = " + markup + "\n}}"
     assert infobox_lists(page, "notable_ideas") == ["Theory of forms", "Form of the good"]
+
+
+def test_schools_are_normalised():
+    found = ["Analytic", "Analytic philosophy (early)", "Western philosophy", "Marxism/post-Marxism", "Kant"]
+    assert clean_schools(found, {"Kant"}) == ["Analytic philosophy", "Marxism", "Post-Marxism"]
 
 
 def test_intro_keeps_paragraphs_and_drops_empty_brackets():

@@ -16,6 +16,8 @@ export function cleanText(raw: string | null | undefined): string {
 /** Reduce a raw Wikipedia birth/death string to a year: "1724", "c. 428 BC", "4th century BC". */
 export function year(raw: string | null | undefined): string {
   if (!raw) return "";
+  const decade = raw.match(/\b\d{2,4}s\b(?:\s*(?:BCE?|CE|AD)\b)?/);
+  if (decade) return decade[0];
   const circa = /\b(c\.|circa|ca\.)/i.test(raw) ? "c. " : "";
   const era = raw.match(/\b(\d{1,4})(?:\s*[–/-]\s*\d+)?\s*(BCE?|CE|AD)\b/);
   if (era) return `${circa}${era[1]} ${era[2]}`;

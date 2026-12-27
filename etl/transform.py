@@ -50,14 +50,17 @@ def summarise_date(values: set[tuple[str, int]]) -> tuple[str | None, int | None
     """Text to show, and a year to calculate with. Precision: 9+ year, 8 decade, 7 century."""
     usable = sorted((-p, parse_year(t)) for t, p in values if p >= 7)
     if not usable:
-        return None, None
+        # Too vague to show, but any BC date still settles the era.
+        bc = [parse_year(t) for t, _ in values if parse_year(t) < 0]
+        return None, (max(bc) if bc else None)
     best = -usable[0][0]
     years = sorted({y for p, y in usable if (-p >= 9) == (best >= 9)})
     year = years[len(years) // 2]
     if best >= 9:
         return ("c. " if len(years) > 1 else "") + format_year(year), year
     if best == 8:
-        return f"c. {format_year(year)}", year
+        decade = abs(year) // 10 * 10
+        return f"{decade}s" + (" BC" if year < 0 else " AD" if year < 1000 else ""), year
     century = (abs(year) - 1) // 100 + 1
     middle = century * 100 - 50
     if year < 0:
@@ -124,9 +127,36 @@ def list_items(code) -> list[str]:
     for part in parts:
         item = re.sub(r"\s+", " ", part.replace("'''", "").replace("''", "")).strip(" ,;.")
         heading = item.endswith(":") or re.search(r"\b(other|see) (schools|ideas|more|below|list)", item, re.I)
+        if item.startswith("(") and item.endswith(")"):
+            continue  # a gloss on the item before it
         if 2 < len(item) <= MAX_ITEM and not heading and item.count("(") == item.count(")"):
             items.append(item[0].upper() + item[1:])
     return list(dict.fromkeys(items))
+
+
+NOT_SCHOOLS = {
+    "western philosophy", "eastern philosophy", "chinese philosophy", "french philosophy", "philosopher",
+    "educator", "atheism", "social movement", "contemporary philosophy", "ancient philosophy",
+}
+SCHOOL_NAMES = {
+    "analytic": "Analytic philosophy", "continental": "Continental philosophy",
+    "enlightenment": "Age of Enlightenment", "enlightenment philosophy": "Age of Enlightenment",
+    "eleatic": "Eleatics", "sophist": "Sophism", "postanalytic": "Postanalytic philosophy",
+    "existential philosophy": "Existentialism", "german idealism": "German idealism",
+    "nyaya school of indian philosophy": "Nyaya", "bhakti": "Bhakti movement",
+    "skepticism": "Philosophical skepticism", "natural law theory": "Natural law",
+}
+
+
+def clean_schools(items, people: set[str]) -> list[str]:
+    """One spelling per school, without qualifiers, people or labels too broad to mean anything."""
+    schools = []
+    for item in items:
+        for part in re.split(r"\s*/\s*", re.sub(r"\s*\([^)]*\)", "", item)):
+            part = SCHOOL_NAMES.get(part.strip().lower(), part.strip())
+            if len(part) > 2 and part.lower() not in NOT_SCHOOLS and part not in people:
+                schools.append(part[0].upper() + part[1:])
+    return list(dict.fromkeys(schools))
 
 
 def infobox_lists(wikitext: str, *fields: str) -> list[str]:
@@ -148,7 +178,7 @@ def clean_intro(text: str) -> str:
     paragraphs = []
     for paragraph in text.split("\n"):
         paragraph = re.sub(r"\s+", " ", paragraph)
-        paragraph = re.sub(r"\(\s*[;,]\s*", "(", paragraph)
+        paragraph = re.sub(r"\(\s*[;,]\s*|\(\s+(?=[^\s)])", "(", paragraph)
         paragraph = re.sub(r"\s*\(\s*\)", "", paragraph)
         paragraph = re.sub(r"\s+([,.;:)])", r"\1", paragraph).strip()
         if len(paragraph) > 30:
@@ -202,6 +232,7 @@ def run_transform(raw: dict) -> tuple[list[dict], dict[str, str]]:
     def by_fame(qids):
         return sorted(qids, key=lambda q: -facts.get(q, {}).get("popularity", 0))
 
+    people = {*names.values(), *(n.split()[-1] for n in names.values())}
     slugs, duplicates = choose_slugs(raw)
     now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
     rows = []
@@ -214,8 +245,8 @@ def run_transform(raw: dict) -> tuple[list[dict], dict[str, str]]:
         fact = facts[qid]
         birth, birth_year = summarise_date(fact["birth"])
         death, death_year = summarise_date(fact["death"])
-        schools = sorted(m[0].upper() + m[1:] for m in fact["movements"])
-        schools = schools or infobox_lists(article["wikitext"], "school_tradition", "school tradition")
+        schools = clean_schools(sorted(fact["movements"], key=str.lower), people) or clean_schools(
+            infobox_lists(article["wikitext"], "school_tradition", "school tradition"), people)
         rows.append({
             "philosopher_name": names[qid],
             "slug": slugs[title],
@@ -227,7 +258,7 @@ def run_transform(raw: dict) -> tuple[list[dict], dict[str, str]]:
             "main_ideas": join(infobox_lists(article["wikitext"], "notable_ideas", "notable ideas")[:16]),
             "influenced_by": join(names.get(q) or fact["influenced_by"][q] for q in by_fame(fact["influenced_by"])),
             "influenced": join(names[q] for q in by_fame(influenced.get(qid, []))),
-            "image_url": article["image_url"],
+            "image_url": (article["image_url"] or "").split("?")[0] or None,
             "wikipedia_url": article["wikipedia_url"],
             # Curated thinkers always come before the rest of the archive.
             "popularity": fact["popularity"] + (1000 if title in raw["curated"] else 0),
