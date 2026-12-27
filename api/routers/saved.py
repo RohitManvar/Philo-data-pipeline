@@ -1,10 +1,33 @@
-from fastapi import APIRouter, Depends, HTTPException
+import os
+import secrets
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from database import get_db
 from models import SavedPhilosopher
 
-router = APIRouter(prefix="/saved", tags=["saved"])
+
+def require_internal_secret(x_internal_secret: str | None = Header(None)) -> None:
+    """Only the Next.js server may call these routes.
+
+    It signs users in, takes the email from their session, and proves itself
+    with a shared secret. Without a configured secret, every call is refused.
+    """
+    expected = os.getenv("INTERNAL_API_SECRET")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Reading lists are not configured")
+    if not x_internal_secret or not secrets.compare_digest(
+        x_internal_secret.encode(), expected.encode()
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+router = APIRouter(
+    prefix="/saved",
+    tags=["saved"],
+    dependencies=[Depends(require_internal_secret)],
+)
 
 
 class SaveIn(BaseModel):
@@ -16,7 +39,7 @@ class SaveIn(BaseModel):
 
 
 class NoteIn(BaseModel):
-    note: str
+    note: str = Field(max_length=200)
 
 
 @router.get("/{user_email}")

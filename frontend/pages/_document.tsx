@@ -1,11 +1,12 @@
 import { Html, Head, Main, NextScript } from "next/document";
+import { THEME_SCRIPT } from "../lib/theme";
 
 export default function Document() {
   return (
-    <Html lang="en">
+    <Html lang="en" suppressHydrationWarning>
       <Head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/logo.png" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </Head>
       <body>
         <Main />

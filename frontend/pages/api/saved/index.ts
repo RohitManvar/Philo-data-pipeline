@@ -1,16 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { forward, requireEmail } from "../../../lib/savedServer";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method === "POST") {
-    const r = await fetch(`${API}/saved`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req.body),
-    });
-    const data = await r.json();
-    return res.status(r.status).json(data);
+  if (req.method !== "GET" && req.method !== "POST") {
+    return res.status(405).json({ detail: "Method Not Allowed" });
   }
-  res.status(405).json({ detail: "Method Not Allowed" });
+  const email = await requireEmail(req, res);
+  if (!email) return;
+
+  if (req.method === "GET") return forward(res, `/${encodeURIComponent(email)}`);
+
+  const { slug, philosopher_name, era, school } = req.body || {};
+  return forward(res, "", "POST", { user_email: email, slug, philosopher_name, era, school });
 }

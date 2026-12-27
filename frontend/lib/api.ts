@@ -24,53 +24,62 @@ export interface PhilosopherList {
   data: Philosopher[];
 }
 
-export async function fetchPhilosophers(page = 1, limit = 21): Promise<PhilosopherList> {
-  const res = await fetch(`${API_BASE}/philosophers?page=${page}&limit=${limit}`);
-  if (!res.ok) throw new Error("Failed to fetch philosophers");
+export class ApiError extends Error {
+  constructor(public status: number) {
+    super(`API responded with ${status}`);
+  }
+}
+
+const ON_SERVER = typeof window === "undefined";
+
+/**
+ * The API sleeps when idle. The server gives up quickly so the page can render
+ * and let the browser keep trying; the browser waits for the API to wake.
+ */
+async function get<T>(path: string): Promise<T> {
+  const attempt = () =>
+    fetch(`${API_BASE}${path}`, { signal: AbortSignal.timeout(ON_SERVER ? 5_000 : 60_000) });
+
+  let res = await attempt();
+  if (res.status >= 500) res = await attempt();
+  if (!res.ok) throw new ApiError(res.status);
   return res.json();
 }
 
-export async function fetchPhilosopher(slug: string): Promise<Philosopher> {
-  const res = await fetch(`${API_BASE}/philosophers/${slug}`);
-  if (!res.ok) throw new Error("Philosopher not found");
-  return res.json();
+export const PAGE_SIZE = 24;
+const MAX_PAGE_SIZE = 100; // the API rejects anything larger
+
+export interface Browse {
+  q?: string;
+  era?: string;
+  school?: string;
+  page?: number;
+  limit?: number;
 }
 
-export async function searchPhilosophers(q: string, page = 1): Promise<PhilosopherList> {
-  const res = await fetch(`${API_BASE}/philosophers/search?q=${encodeURIComponent(q)}&page=${page}`);
-  if (!res.ok) throw new Error("Search failed");
-  return res.json();
+export function fetchPhilosophers({ q, era, school, page = 1, limit = PAGE_SIZE }: Browse = {}): Promise<PhilosopherList> {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (q) {
+    params.set("q", q);
+    return get(`/philosophers/search?${params}`);
+  }
+  if (era) params.set("era", era);
+  if (school) params.set("school", school);
+  return get(`/philosophers${era || school ? "/filter" : ""}?${params}`);
 }
 
-export async function filterPhilosophers(era?: string, school?: string, page = 1): Promise<PhilosopherList> {
-  const params = new URLSearchParams({ page: String(page) });
-  if (era) params.append("era", era);
-  if (school) params.append("school", school);
-  const res = await fetch(`${API_BASE}/philosophers/filter?${params}`);
-  if (!res.ok) throw new Error("Filter failed");
-  return res.json();
+export async function fetchAllPhilosophers(): Promise<Philosopher[]> {
+  const first = await fetchPhilosophers({ limit: MAX_PAGE_SIZE });
+  const pages = Math.ceil(first.total / MAX_PAGE_SIZE);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
+      fetchPhilosophers({ page: i + 2, limit: MAX_PAGE_SIZE }))
+  );
+  return [first, ...rest].flatMap((r) => r.data);
 }
 
-export async function fetchRandomPhilosopher(): Promise<Philosopher> {
-  const res = await fetch(`${API_BASE}/philosophers/random`);
-  if (!res.ok) throw new Error("Failed to fetch");
-  return res.json();
-}
-
-export async function fetchDailyPhilosopher(): Promise<Philosopher> {
-  const res = await fetch(`${API_BASE}/philosophers/daily`);
-  if (!res.ok) throw new Error("Failed to fetch");
-  return res.json();
-}
-
-export async function fetchEras(): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/categories/eras`);
-  if (!res.ok) throw new Error("Failed to fetch eras");
-  return res.json();
-}
-
-export async function fetchSchools(): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/categories/schools`);
-  if (!res.ok) throw new Error("Failed to fetch schools");
-  return res.json();
-}
+export const fetchPhilosopher = (slug: string) => get<Philosopher>(`/philosophers/${encodeURIComponent(slug)}`);
+export const fetchRandomPhilosopher = () => get<Philosopher>("/philosophers/random");
+export const fetchDailyPhilosopher = () => get<Philosopher>("/philosophers/daily");
+export const fetchEras = () => get<string[]>("/categories/eras");
+export const fetchSchools = () => get<string[]>("/categories/schools");

@@ -1,228 +1,195 @@
-import { GetServerSideProps } from "next";
+import type { GetServerSideProps } from "next";
 import Head from "next/head";
-import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
+import { useEffect, useState } from "react";
 import {
-  fetchPhilosophers, searchPhilosophers, filterPhilosophers,
-  fetchEras, fetchSchools, fetchDailyPhilosopher, fetchRandomPhilosopher,
-  PhilosopherList, Philosopher,
+  fetchDailyPhilosopher, fetchEras, fetchPhilosophers, fetchRandomPhilosopher, fetchSchools,
+  Philosopher, PhilosopherList,
 } from "../lib/api";
-import PhilosopherCard, { eraGradient, initials } from "../components/PhilosopherCard";
-import FilterSidebar from "../components/FilterSidebar";
-import Navbar from "../components/Navbar";
+import { cleanText, factLine, isCleanSchool, splitLede, splitList, withoutAsides } from "../lib/clean";
+import { ERAS } from "../lib/eras";
+import { useWaking } from "../hooks/useWaking";
 import Footer from "../components/Footer";
-import { cleanText, secureUrl } from "../lib/clean";
+import Navbar from "../components/Navbar";
+import PhilosopherCard from "../components/PhilosopherCard";
+import Portrait from "../components/Portrait";
+import WakeNotice from "../components/WakeNotice";
 
-interface Props {
+interface View { q: string; era: string; school: string; page: number }
+interface HomeData {
   result: PhilosopherList;
   eras: string[];
   schools: string[];
-  query: string;
-  era: string;
-  school: string;
-  allTotal: number;
   daily: Philosopher | null;
-  allPhilosophers: Philosopher[];
 }
 
-function LeadStory({ p }: { p: Philosopher }) {
-  const inits = initials(p.philosopher_name);
+async function loadHome(view: View): Promise<HomeData> {
+  const [result, eras, schools, daily] = await Promise.all([
+    fetchPhilosophers(view),
+    fetchEras(),
+    fetchSchools(),
+    fetchDailyPhilosopher().catch(() => null),
+  ]);
+  return { result, eras, schools: schools.filter(isCleanSchool), daily };
+}
+
+function urlFor({ q, era, school, page }: Partial<View>) {
+  const p = new URLSearchParams();
+  if (q) p.set("q", q);
+  if (era) p.set("era", era);
+  if (school) p.set("school", school);
+  if (page && page > 1) p.set("page", String(page));
+  const s = p.toString();
+  return s ? `/?${s}` : "/";
+}
+
+function Masthead() {
+  const [date, setDate] = useState("");
+  useEffect(() => {
+    setDate(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+  }, []);
   return (
-    <a href={`/${p.slug}`} className="np-lead">
-      <div>
-        <div className="kicker">&#9733; Lead Story &middot; {p.era || "Philosophy"}</div>
-        <h2>{p.philosopher_name}</h2>
-        <div className="deck">{cleanText(p.intro)?.split(".")[0]}.</div>
-        <div className="lede">{cleanText(p.intro)}</div>
+    <div className="masthead">
+      <h1>Enl<i>y</i>ghten</h1>
+      <div className="masthead-line">
+        <span>{date || "\u00a0"}</span>
+        <span>All the philosophy that&rsquo;s fit to read</span>
       </div>
-      <div className="np-lead-portrait">
-        <div className="img" style={{ background: eraGradient(p.era) }}>
-          {secureUrl(p.image_url) ? (
-            <img src={secureUrl(p.image_url)!} alt={p.philosopher_name} />
-          ) : (
-            <div className="initials">{inits}</div>
-          )}
-        </div>
-        <div className="caption">
-          {p.philosopher_name} &middot; {p.era || "Philosopher"} &middot; From the Enlyghten archive.
-        </div>
-      </div>
-    </a>
+    </div>
   );
 }
 
-export default function Home({ result: initialResult, eras: initialEras, schools: initialSchools, query, era, school, allTotal: initialTotal, daily: initialDaily, allPhilosophers }: Props) {
+function LeadStory({ p }: { p: Philosopher }) {
+  const [lede, rest] = splitLede(withoutAsides(cleanText(p.intro)));
+  const ideas = splitList(p.main_ideas).slice(0, 4);
+  return (
+    <article className="lead">
+      <Portrait p={p} eager />
+      <div className="lead-text">
+        <p className="lead-label">Philosopher of the day</p>
+        <h2><Link href={`/${p.slug}`} className="card-link">{p.philosopher_name}</Link></h2>
+        <p className="lead-facts">{factLine(p)}</p>
+        <p className="lead-lede">{lede}</p>
+        {rest && <p className="lead-rest">{rest}</p>}
+        {ideas.length > 0 && <p className="lead-ideas"><b>Known for</b> {ideas.join(", ")}</p>}
+      </div>
+    </article>
+  );
+}
+
+export default function Home({ initial, view }: { initial: HomeData | null; view: View }) {
   const router = useRouter();
-  const [result, setResult] = useState(initialResult);
-  const [eras, setEras] = useState(initialEras);
-  const [schools, setSchools] = useState(initialSchools);
-  const [allTotal, setAllTotal] = useState(initialTotal);
-  const [daily, setDaily] = useState(initialDaily);
+  const here = urlFor(view);
+  const { data, status, retry } = useWaking(initial, () => loadHome(view), here);
+  const [surprise, setSurprise] = useState<"idle" | "busy" | "failed">("idle");
 
-  // If SSR returned empty (Render was sleeping), retry client-side
-  useEffect(() => {
-    if (initialResult.total > 0) return;
-    Promise.all([
-      fetchPhilosophers(1),
-      fetchEras(),
-      fetchSchools(),
-      fetchPhilosophers(1, 1),
-      fetchDailyPhilosopher().catch(() => null),
-    ]).then(([r, e, s, all, d]) => {
-      setResult(r); setEras(e); setSchools(s); setAllTotal(all.total); setDaily(d);
-    }).catch(() => { });
-  }, [initialResult.total]);
+  const { q, era, school, page } = view;
+  const filtered = !!(q || era || school);
+  const frontPage = !filtered && page === 1;
+  const eras = ERAS.filter((e) => !data || data.eras.includes(e) || e === era);
+  const pages = data ? Math.ceil(data.result.total / data.result.limit) : 0;
+  const title = q ? `Results for “${q}”` : era ? `${era} philosophy` : school || "From the archive";
 
-  const totalPages = Math.ceil(result.total / result.limit);
-  const isFiltered = !!(query || era || school);
-  const lead = !isFiltered ? result.data[0] : null;
-  const grid = !isFiltered ? result.data.slice(1) : result.data;
-  const [surprising, setSurprising] = useState(false);
-
-  const handleSurprise = async () => {
-    setSurprising(true);
+  const surpriseMe = async () => {
+    setSurprise("busy");
     try {
-      const p = await fetchRandomPhilosopher();
-      router.push(`/${p.slug}`);
-    } catch { setSurprising(false); }
+      await router.push(`/${(await fetchRandomPhilosopher()).slug}`);
+    } catch {
+      setSurprise("failed");
+    }
   };
-
-  useEffect(() => {
-    const els = document.querySelectorAll<HTMLElement>(".np-reveal:not(.in)");
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => {
-        if (e.isIntersecting) { (e.target as HTMLElement).classList.add("in"); io.unobserve(e.target); }
-      }),
-      { threshold: 0.06 }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [result.data]);
 
   return (
     <>
       <Head>
-        <title>Enlyghten &mdash; The Daily Broadsheet of Ideas</title>
-        <meta name="description" content="Explore the greatest philosophers in history — their lives, ideas, and lasting influence." />
+        <title>{filtered ? `${title} — Enlyghten` : "Enlyghten — A daily newspaper of philosophy"}</title>
+        <meta name="description" content="Explore history's philosophers: their lives, their ideas and who they influenced." />
+        <meta property="og:title" content="Enlyghten" />
+        <meta property="og:description" content="A daily newspaper of philosophy." />
       </Head>
 
-      <div className="np-shell">
-        <Navbar total={allTotal} />
+      <Navbar front={frontPage} />
+      <div className="shell">
+        {frontPage && <Masthead />}
 
-        {isFiltered && (
-          <div className="np-filter" style={{ marginTop: 24 }}>
-            {query && <span>Search: <b>&ldquo;{query}&rdquo;</b></span>}
-            {era && <span>Era: <b>{era}</b></span>}
-            {school && <span>School: <b>{school}</b></span>}
-            <span style={{ color: "var(--ink-soft)", fontFamily: "var(--sans)", fontSize: 11, letterSpacing: ".06em" }}>
-              {result.total} result{result.total !== 1 ? "s" : ""}
-            </span>
-            <a href="/" className="clear">Clear &times;</a>
-          </div>
-        )}
+        <nav className="tabs" aria-label="Eras">
+          <Link href="/" aria-current={!filtered ? "page" : undefined}>All</Link>
+          {eras.map((e) => (
+            <Link key={e} href={urlFor({ era: e })} aria-current={e === era ? "page" : undefined}>{e}</Link>
+          ))}
+        </nav>
 
-        {daily && !isFiltered && (() => {
-          const ideas = daily.main_ideas ? daily.main_ideas.split(/[,·;]/).map(s => s.trim()).filter(Boolean) : [];
-          return ideas.length > 0 ? (
-            <div className="np-epigraph">
-              <span className="np-epigraph-quote">&ldquo;{ideas[0]}&rdquo;</span>
-              <span className="np-epigraph-attr">&mdash; {daily.philosopher_name}</span>
-            </div>
-          ) : null;
-        })()}
+        <main>
+          {!data ? <WakeNotice status={status} retry={retry} /> : (
+            <>
+              {frontPage && data.daily && <LeadStory p={data.daily} />}
 
-        {daily && !isFiltered && (
-          <a href={`/${daily.slug}`} className="np-daily">
-            <span className="np-daily-label">&#9788; Philosopher of the Day</span>
-            <span className="np-daily-name">{daily.philosopher_name}</span>
-            <span className="np-daily-era">{daily.era || "Philosophy"}</span>
-          </a>
-        )}
+              <div className="section-head">
+                {frontPage ? <h2>{title}</h2> : <h1>{title}</h1>}
+                <span className="count">{data.result.total} {data.result.total === 1 ? "thinker" : "thinkers"}</span>
+                {filtered ? <Link href="/" className="btn">Clear</Link> : (
+                  <button className="btn" onClick={surpriseMe} disabled={surprise === "busy"}>
+                    {surprise === "busy" ? "Choosing…" : surprise === "failed" ? "Try again" : "Surprise me"}
+                  </button>
+                )}
+              </div>
 
-        <div className="np-body">
-          <main>
-            {lead && <LeadStory p={lead} />}
-
-            <div className="np-section-head">
-              <h3>
-                {era ? `From the ${era} Desk`
-                  : school ? school
-                    : isFiltered ? "Search Results"
-                      : "From the Newsroom"}
-              </h3>
-              <span className="rule" />
-              <span className="meta">{result.total} entries</span>
-              {!isFiltered && (
-                <button className="np-surprise" onClick={handleSurprise} disabled={surprising}>
-                  {surprising ? "…" : "⚄ Surprise Me"}
-                </button>
+              {data.result.data.length === 0 ? (
+                <div className="notice">
+                  <h2>Nobody here yet</h2>
+                  <p>{q ? "Check the spelling, or search for an idea instead of a name." : "No thinkers are filed under this heading."}</p>
+                  <Link href="/archive" className="btn">Browse all thinkers</Link>
+                </div>
+              ) : (
+                <ul className="grid">
+                  {data.result.data.map((p) => <PhilosopherCard key={p.id} p={p} />)}
+                </ul>
               )}
-            </div>
 
-            {grid.length === 0 && !lead ? (
-              <div className="np-empty">
-                <h3>No entries found.</h3>
-                <p>Try another section or search term, or <a href="/" style={{ color: "var(--accent)" }}>return to the front page</a>.</p>
-              </div>
-            ) : (
-              <div className="np-grid">
-                {grid.map((p, i) => <PhilosopherCard key={p.id} p={p} index={i} />)}
-              </div>
-            )}
+              {pages > 1 && (
+                <nav className="pager" aria-label="Pages">
+                  {page > 1 ? <Link href={urlFor({ ...view, page: page - 1 })} className="btn">Previous</Link> : <span />}
+                  <span>Page {page} of {pages}</span>
+                  {page < pages ? <Link href={urlFor({ ...view, page: page + 1 })} className="btn">Next</Link> : <span />}
+                </nav>
+              )}
 
-            {totalPages > 1 && (
-              <div className="np-pager">
-                {result.page > 1 ? (
-                  <button onClick={() => { location.href = buildUrl(result.page - 1, query, era, school); }}>
-                    &larr; Previous Page
-                  </button>
-                ) : <span />}
-                <span className="num">&mdash; {result.page} / {totalPages} &mdash;</span>
-                {result.page < totalPages ? (
-                  <button onClick={() => { location.href = buildUrl(result.page + 1, query, era, school); }}>
-                    Next Page &rarr;
-                  </button>
-                ) : <span />}
-              </div>
-            )}
-          </main>
-
-          <FilterSidebar eras={eras} schools={schools} activeEra={era} activeSchool={school} total={allTotal} allPhilosophers={allPhilosophers} />
-        </div>
-
+              {data.schools.length > 0 && (
+                <section className="schools">
+                  <h2>Browse by school</h2>
+                  <ul>
+                    {data.schools.map((s) => (
+                      <li key={s}><Link href={urlFor({ school: s })} aria-current={s === school ? "page" : undefined}>{s}</Link></li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </main>
         <Footer />
       </div>
     </>
   );
 }
 
-function buildUrl(page: number, q: string, era: string, school: string) {
-  const p = new URLSearchParams();
-  if (page > 1) p.set("page", String(page));
-  if (q) p.set("q", q);
-  if (era) p.set("era", era);
-  if (school) p.set("school", school);
-  const s = p.toString();
-  return s ? `/?${s}` : "/";
-}
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
-const EMPTY_LIST: PhilosopherList = { total: 0, page: 1, limit: 21, data: [] };
-
-export const getServerSideProps: GetServerSideProps = async ({ query: q }) => {
-  const page = Number(q.page) || 1;
-  const search = (q.q as string) || "";
-  const era = (q.era as string) || "";
-  const school = (q.school as string) || "";
+export const getServerSideProps: GetServerSideProps = async ({ query, res }) => {
+  const view: View = {
+    q: one(query.q).trim(),
+    era: one(query.era),
+    school: one(query.school),
+    page: Math.max(1, Math.trunc(Number(one(query.page))) || 1),
+  };
   try {
-    const [result, eras, schools, allData, daily] = await Promise.all([
-      search ? searchPhilosophers(search, page)
-        : era || school ? filterPhilosophers(era || undefined, school || undefined, page)
-          : fetchPhilosophers(page),
-      fetchEras(), fetchSchools(), fetchPhilosophers(1, 1),
-      fetchDailyPhilosopher().catch(() => null),
-    ]);
-    return { props: { result, eras, schools, query: search, era, school, allTotal: allData.total, daily: daily ?? null, allPhilosophers: [] } };
+    const initial = await loadHome(view);
+    // Serve a recent copy while refreshing, so visitors rarely wait on a sleeping API.
+    res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=86400");
+    return { props: { initial, view } };
   } catch {
-    return { props: { result: EMPTY_LIST, eras: [], schools: [], query: search, era, school, allTotal: 0, daily: null, allPhilosophers: [] } };
+    res.statusCode = 503;
+    return { props: { initial: null, view } };
   }
 };

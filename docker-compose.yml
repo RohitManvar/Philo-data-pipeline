@@ -23,6 +23,7 @@ services:
       DB_NAME: philo_db
       DB_USER: postgres
       DB_PASSWORD: password
+      INTERNAL_API_SECRET: local-dev-secret
     depends_on:
       - db
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload

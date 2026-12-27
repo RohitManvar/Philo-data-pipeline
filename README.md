@@ -2,7 +2,7 @@
 
 A full-stack philosophy encyclopedia with a daily newspaper aesthetic. Extracts philosopher data via an ETL pipeline, stores it in PostgreSQL, serves it through a FastAPI backend, and presents it through a Next.js frontend with Google OAuth authentication.
 
-**Live:** [enlyghten.vercel.app](https://enlyghten.vercel.app)
+**Live:** [philo-data-pipeline.vercel.app](https://philo-data-pipeline.vercel.app)
 
 ## Architecture
 
@@ -13,9 +13,9 @@ raw_data/  →  etl/  →  PostgreSQL  →  FastAPI (Render)  →  Next.js (Verc
 | Layer     | Tech                                      | Hosting        |
 |-----------|-------------------------------------------|----------------|
 | ETL       | Python (extract / transform / load)       | GitHub Actions |
-| Database  | PostgreSQL 16                             | Render         |
+| Database  | PostgreSQL 16                             | Neon           |
 | API       | FastAPI + Uvicorn                         | Render         |
-| Frontend  | Next.js 14, TypeScript, custom CSS        | Vercel         |
+| Frontend  | Next.js 16, TypeScript, custom CSS        | Vercel         |
 | Auth      | NextAuth.js + Google OAuth                | —              |
 
 ## Project Structure
@@ -40,32 +40,15 @@ philo-data-pipeline/
 │   └── pipeline.py
 ├── frontend/                   # Next.js app
 │   ├── pages/
-│   │   ├── index.tsx           # Home: grid, Philosopher of the Day, Surprise Me, epigraph
-│   │   ├── [slug].tsx          # Philosopher detail: progress bar, share, quote card, notes
-│   │   ├── archive.tsx         # Reading list (auth-protected), skeleton loader, empty state
-│   │   ├── profile.tsx         # User profile, reading stats, streak, Discover Next
-│   │   ├── signin.tsx          # Google sign-in
-│   │   ├── about.tsx           # About page
-│   │   ├── privacy.tsx         # Privacy policy
-│   │   ├── terms.tsx           # Terms of use
-│   │   ├── 404.tsx             # Custom not-found page
-│   │   └── api/                # Next.js API routes (CORS proxy to Render)
-│   │       ├── auth/[...nextauth].ts
-│   │       ├── suggest.ts      # Search autocomplete proxy
-│   │       └── saved/          # Reading list proxy (GET / POST / PATCH / DELETE)
-│   ├── components/
-│   │   ├── Navbar.tsx          # Masthead, era filters, search, user dropdown, quote intro
-│   │   ├── Footer.tsx          # Links, back-to-top, last updated
-│   │   ├── PhilosopherCard.tsx
-│   │   └── FilterSidebar.tsx   # Stats (clickable: thinkers / eras / schools), era & school filters
-│   ├── lib/
-│   │   ├── api.ts              # Fetch helpers for Render API
-│   │   ├── theme.ts            # Dark / light mode (localStorage)
-│   │   ├── clean.ts            # Text sanitisation helpers
-│   │   └── readingList.ts      # Reading list type definitions
-│   ├── styles/
-│   │   └── globals.css
-│   └── next.config.js          # Image domains, WebP, compression
+│   │   ├── index.tsx           # Front page, era/school filters, search results
+│   │   ├── [slug].tsx          # Philosopher page: save, note, share, related thinkers
+│   │   ├── archive.tsx         # Public A–Z index with a live filter
+│   │   ├── profile.tsx         # Reading list (signed in)
+│   │   └── api/saved/          # Reading list; takes the reader's email from the session
+│   ├── components/             # Navbar, search box, cards, portraits
+│   ├── hooks/useWaking.ts      # Retries while the API wakes from sleep
+│   ├── lib/                    # API client, text clean-up, theme
+│   └── styles/globals.css
 ├── .github/workflows/          # GitHub Actions — ETL runs every 2 days
 ├── raw_data/                   # Source JSON data
 └── docker-compose.yml          # Local dev: PostgreSQL + FastAPI
@@ -73,40 +56,12 @@ philo-data-pipeline/
 
 ## Features
 
-**Reading**
-- **Newspaper design** — masthead, era section tabs, broadsheet grid layout
-- **Philosopher of the Day** — deterministic daily pick based on date
-- **Daily epigraph** — quote from today's philosopher shown on home page
-- **Surprise Me** — random philosopher button
-- **Reading progress bar** — scroll percentage on detail pages
-- **Custom 404** — "Lost in Thought" not-found page
-
-**Discovery**
-- **Search with autocomplete** — debounced suggestions, AbortController for stale requests
-- **Clickable stats sidebar** — click Thinkers / Eras / Schools to expand full lists
-- **Filter by era and school** — via sidebar or section tabs
-
-**User**
-- **Google OAuth** — sign in with Google via NextAuth.js
-- **Reading list** — save philosophers, stored in DB per user
-- **Personal notes** — add a one-line note to any saved philosopher
-- **Profile page** — reading stats, top era, reading streak, Discover Next recommendation
-- **Archive page** — full reading list with skeleton loader and empty state
-
-**UI**
-- **Dark mode** — toggled from profile, persisted via localStorage
-- **Quote intro** — rohyt's quote fades in on first visit (sessionStorage guard)
-- **Share button** — Web Share API with clipboard fallback
-- **Quote card** — shareable modal with copy + Twitter/X share
-- **Footer** — About, Privacy Policy, Terms of Use, Last Updated, Back to Top
-- **Responsive** — mobile-friendly layout
-
-**Performance**
-- `useMemo` for string parsing on detail pages
-- Server-side sort in `getServerSideProps` (archive)
-- AbortController cancels stale search requests
-- WebP image format via `next.config.js`
-- Gzip/Brotli compression enabled
+- **Philosopher of the day** leads the front page
+- **Search** by name or idea, with suggestions and full keyboard control (press `/`)
+- **Browse** by era, by school, or through an A–Z index
+- **Reading list** with personal notes, after signing in with Google
+- **Light and dark themes**, following the system setting by default
+- **Handles a sleeping API**: pages are cached at the edge, and the browser retries until the API wakes
 
 ## API Endpoints
 
@@ -118,10 +73,13 @@ philo-data-pipeline/
 | GET    | `/philosophers/filter?era=`           | Filter by era / school             |
 | GET    | `/philosophers/random`                | Random philosopher                 |
 | GET    | `/philosophers/daily`                 | Philosopher of the Day             |
-| GET    | `/saved/{email}`                      | Get user's saved list (with notes) |
-| POST   | `/saved`                              | Save a philosopher                 |
-| PATCH  | `/saved/{email}/{slug}/note`          | Update personal note               |
-| DELETE | `/saved/{email}/{slug}`               | Remove from saved list             |
+| GET    | `/saved/{email}` 🔒                      | Get user's saved list (with notes) |
+| POST   | `/saved` 🔒                            | Save a philosopher                 |
+| PATCH  | `/saved/{email}/{slug}/note` 🔒          | Update personal note               |
+| DELETE | `/saved/{email}/{slug}` 🔒               | Remove from saved list             |
+
+🔒 Requires the `X-Internal-Secret` header. Only the Next.js server calls these; it
+identifies the reader from their session, never from the request.
 
 ## Getting Started (Local)
 
@@ -168,17 +126,29 @@ NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=your_secret_here
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
+INTERNAL_API_SECRET=local-dev-secret   # must match the API
 ```
 
 ### Render (API)
 
 ```env
 DATABASE_URL=postgresql://user:pass@host/dbname
+INTERNAL_API_SECRET=a_long_random_string
+```
+
+`INTERNAL_API_SECRET` must have the same value on Vercel and Render. Generate one with
+`openssl rand -hex 32`. Until it is set, reading lists are unavailable; the rest of the site works.
+
+## Tests
+
+```bash
+pip install -r api/requirements-dev.txt
+pytest api/tests
 ```
 
 ## ETL Schedule
 
-The ETL pipeline runs automatically every 2 days via GitHub Actions, fetching fresh philosopher data and loading it into the production database on Render.
+The ETL pipeline runs automatically every 2 days via GitHub Actions, fetching fresh philosopher data and loading it into the production database on Neon.
 
 ## DB Migrations
 
