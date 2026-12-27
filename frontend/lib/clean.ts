@@ -9,7 +9,6 @@ export function cleanText(raw: string | null | undefined): string {
     // Strip non-Latin scripts (Hebrew, Arabic, CJK, Devanagari, etc.)
     .replace(/[֐-׿؀-ۿऀ-ॿ一-鿿぀-ヿ가-힯]+/g, "")
     .replace(/\s+/g, " ")
-    .replace(/" ([^"]+) "/g, '"$1"')            // " Freddie " → "Freddie"
     .trim();
 }
 
