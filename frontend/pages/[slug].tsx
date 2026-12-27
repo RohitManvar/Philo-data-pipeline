@@ -8,6 +8,7 @@ import { cleanText, factLine, secureUrl, splitLede, splitList, withoutAsides, ye
 import { knownEra } from "../lib/eras";
 import { fetchSaved, removeSaved, saveNote, savePhilosopher } from "../lib/saved";
 import { useWaking } from "../hooks/useWaking";
+import BackButton from "../components/BackButton";
 import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
 import PhilosopherCard from "../components/PhilosopherCard";
@@ -203,7 +204,10 @@ export default function PhilosopherPage({ initial, slug }: { initial: Philosophe
       </Head>
       <Navbar />
       <div className="shell">
-        <main>{p ? <Article p={p} /> : <WakeNotice status={status} retry={retry} />}</main>
+        <main>
+          <div className="back-row"><BackButton /></div>
+          {p ? <Article p={p} /> : <WakeNotice status={status} retry={retry} />}
+        </main>
         <Footer />
       </div>
     </>
