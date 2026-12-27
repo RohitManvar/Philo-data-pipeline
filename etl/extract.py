@@ -1,238 +1,116 @@
-import requests
-import json
-import os
-import re
-from bs4 import BeautifulSoup
-from datetime import datetime
-from urllib.parse import urlparse
+"""Collect raw facts about each thinker: text from Wikipedia, facts from Wikidata."""
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import quote, unquote
 
-BASE_URL = "https://en.wikipedia.org"
-HEADERS = {"User-Agent": "PhiloDataBot/1.0 (https://github.com/RohitManvar/Philo-data-pipeline; bot@example.com)"}
+from wiki import batches, query_pages, sparql
 
-
-def create_slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+LIST_FILE = Path(__file__).with_name("philosophers.txt")
+ARTICLE = "https://en.wikipedia.org/wiki/"
 
 
-def clean_text(text: str) -> str:
-    text = re.sub(r"\[\s*\d+\s*\]", "", text)
-    text = re.sub(r"\s+([,.;:)\]])", r"\1", text)  # no space before punctuation
-    text = re.sub(r"([(\[])\s+", r"\1", text)       # no space after opening bracket
-    return re.sub(r"\s+", " ", text).strip()
+def read_list() -> dict[str, str | None]:
+    """The curated thinkers: article title -> display name, if one is given."""
+    titles = {}
+    for line in LIST_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            title, _, name = (part.strip() for part in line.partition("|"))
+            titles[title] = name or None
+    return titles
 
 
-WIKI_API = "https://en.wikipedia.org/w/api.php"
-
-PHILOSOPHER_CATEGORIES = [
-    # Western
-    "Ancient_Greek_philosophers",
-    "Ancient_Roman_philosophers",
-    "Medieval_philosophers",
-    "Renaissance_philosophers",
-    "17th-century_philosophers",
-    "18th-century_philosophers",
-    "19th-century_philosophers",
-    "20th-century_philosophers",
-    "German_philosophers",
-    "French_philosophers",
-    "British_philosophers",
-    # Indian
-    "Indian_philosophers",
-    "Hindu_philosophers",
-    "Buddhist_philosophers",
-    "Jain_philosophers",
-    "Indian_logicians",
-    "Indian_spiritual_leaders",
-    "Indian_mystics",
-    "Advaitin_philosophers",
-    # Eastern & Other
-    "Chinese_philosophers",
-    "Japanese_philosophers",
-    "Islamic_philosophers",
-    "Ancient_Egyptian_philosophers",
-    "African_philosophers",
-    "Theosophists",
-]
-
-# Famous thinkers not covered by categories above
-SPECIFIC_PHILOSOPHERS = [
-    "Rajneesh",           # Osho
-    "Jiddu_Krishnamurti",
-    "Gautama_Buddha",
-    "Socrates",
-    "Plato",
-    "Aristotle",
-    "Immanuel_Kant",
-    "Friedrich_Nietzsche",
-    "Swami_Vivekananda",
-    "Ramana_Maharshi",
-    "Sri_Aurobindo",
-    "Adi_Shankara",
-    "Nagarjuna",
-    "Chanakya",
-    "Confucius",
-    "Laozi",
-    "Zhuangzi",
-    "Rumi",
-    "Ibn_Rushd",
-    "Ibn_Sina",
-]
+def title_from_url(url: str) -> str:
+    return unquote(url.split("/wiki/", 1)[1]).replace("_", " ")
 
 
-def get_philosopher_links(limit: int = 100) -> list[str]:
-    links = []
-    seen = set()
-
-    # Always include specific famous thinkers first
-    for title in SPECIFIC_PHILOSOPHERS:
-        url = f"{BASE_URL}/wiki/{title}"
-        if url not in seen:
-            seen.add(url)
-            links.append(url)
-
-    for category in PHILOSOPHER_CATEGORIES:
-        if len(links) >= limit:
-            break
-        params = {
-            "action": "query",
-            "list": "categorymembers",
-            "cmtitle": f"Category:{category}",
-            "cmtype": "page",
-            "cmlimit": 50,
-            "format": "json",
-        }
-        try:
-            resp = requests.get(WIKI_API, params=params, headers=HEADERS, timeout=10)
-            resp.raise_for_status()
-            if not resp.text.strip():
-                print(f"  Empty response for category {category}")
+def fetch_articles(titles: list[str]) -> tuple[dict[str, dict], dict[str, str]]:
+    """Introductions, portraits, infoboxes and Wikidata ids, keyed by the article's own title."""
+    articles: dict[str, dict] = defaultdict(dict)
+    resolved: dict[str, str] = {}
+    # The API returns at most 20 introductions per request.
+    for batch in batches(titles, 20):
+        pages, names = query_pages(
+            batch,
+            prop="extracts|pageimages|pageprops|revisions",
+            exintro=1, explaintext=1, exlimit=20,
+            piprop="thumbnail", pithumbsize=500, pilimit=50,
+            ppprop="wikibase_item|disambiguation",
+            rvprop="content", rvslots="main", rvsection=0,
+        )
+        resolved.update(names)
+        for page in pages:
+            props = page.get("pageprops", {})
+            if page.get("missing") or "disambiguation" in props or "wikibase_item" not in props:
                 continue
-            try:
-                data = resp.json()
-            except ValueError as e:
-                print(f"  JSON decode error for {category}: {e}. Response: {resp.text[:200]}")
-                continue
-            members = data.get("query", {}).get("categorymembers", [])
-            for m in members:
-                title = m["title"]
-                if title.startswith(("List ", "Index ", "Outline ", "Category:", "Template:")):
-                    continue
-                url = f"{BASE_URL}/wiki/{title.replace(' ', '_')}"
-                if url not in seen:
-                    seen.add(url)
-                    links.append(url)
-                if len(links) >= limit:
-                    break
-        except Exception as e:
-            print(f"  Could not fetch category {category}: {e}")
-
-    return links
+            revisions = page.get("revisions") or [{}]
+            articles[page["title"]] = {
+                "title": page["title"],
+                "qid": props["wikibase_item"],
+                "intro": page.get("extract", ""),
+                "image_url": page.get("thumbnail", {}).get("source"),
+                "wikitext": revisions[0].get("slots", {}).get("main", {}).get("content", ""),
+                "wikipedia_url": ARTICLE + quote(page["title"].replace(" ", "_"), safe="/:(),'"),
+            }
+        print(f"[EXTRACT] Articles: {len(articles)}/{len(titles)}")
+    return dict(articles), resolved
 
 
-def scrape_philosopher(url: str) -> dict:
-    response = requests.get(url, headers=HEADERS, timeout=10)
-    response.raise_for_status()
-    soup = BeautifulSoup(response.text, "html.parser")
+def fetch_facts(qids: list[str]) -> dict[str, dict]:
+    """Dates, movements, influences and a popularity measure from Wikidata."""
+    facts: dict[str, dict] = {
+        q: {"birth": set(), "death": set(), "movements": set(), "influenced_by": {}, "popularity": 0}
+        for q in qids
+    }
+    # Small ordered queries: a combined one makes the service time out.
+    ordered = "hint:Query hint:optimizer 'None' ."
+    for batch in batches(qids, 150):
+        people = "VALUES ?p { " + " ".join(f"wd:{q}" for q in batch) + " }"
 
-    name = soup.find("h1").get_text(strip=True)
-    slug = create_slug(name)
+        def each(query: str):
+            for row in sparql(query):
+                yield facts[row["p"].rsplit("/", 1)[1]], row
 
-    # Strip citation markers and pronunciation-audio clutter that would
-    # otherwise leave stray brackets/spaces in the extracted text.
-    for tag in soup.select("sup.reference, sup.ext-phonos-attribution, .ext-phonos, style"):
-        tag.decompose()
+        for fact, row in each(f"SELECT ?p ?links WHERE {{ {people} ?p wikibase:sitelinks ?links }}"):
+            fact["popularity"] = int(row["links"])
 
-    # First meaningful paragraph — try multiple selectors for varied page structures
-    intro = ""
-    selectors = [
-        "div.mw-parser-output > p",
-        "div.mw-parser-output p",
-    ]
-    for selector in selectors:
-        for p in soup.select(selector):
-            text = p.get_text(" ", strip=True)
-            if len(text) > 30:
-                intro = clean_text(text)
-                break
-        if intro:
-            break
+        for kind, prop in (("birth", "P569"), ("death", "P570")):
+            for fact, row in each(f"""
+                SELECT ?p ?time ?precision WHERE {{ {ordered} {people}
+                  ?p p:{prop} ?s . ?s a wikibase:BestRank ; psv:{prop} ?v .
+                  ?v wikibase:timeValue ?time ; wikibase:timePrecision ?precision . }}"""):
+                fact[kind].add((row["time"], int(row["precision"])))
 
-    if not intro:
-        raise ValueError("Intro not found")
+        for kind, prop in (("movements", "P135"), ("influenced_by", "P737")):
+            for fact, row in each(f"""
+                SELECT ?p ?value ?label WHERE {{ {ordered} {people}
+                  ?p wdt:{prop} ?value . ?value rdfs:label ?label . FILTER(LANG(?label) = "en") }}"""):
+                if kind == "movements":
+                    fact[kind].add(row["label"])
+                else:
+                    fact[kind][row["value"].rsplit("/", 1)[1]] = row["label"]
+    print(f"[EXTRACT] Facts for {len(facts)} thinkers")
+    return facts
 
-    era = school = birth = death = main_ideas = influenced = influenced_by = image_url = None
 
-    infobox = soup.find("table", class_="infobox")
-    if infobox:
-        # Image
-        img = infobox.find("img")
-        if img and img.get("src"):
-            image_url = "https:" + img["src"]
+def run_extract(existing: list[dict]) -> dict:
+    """`existing` holds the slug and wikipedia_url of every page the site already has."""
+    curated = read_list()
+    old_titles = {row["slug"]: title_from_url(row["wikipedia_url"]) for row in existing if row["wikipedia_url"]}
+    titles = list(dict.fromkeys([*curated, *old_titles.values()]))
+    print(f"[EXTRACT] {len(curated)} curated thinkers, {len(titles)} articles in all")
 
-        for row in infobox.select("tr"):
-            header = row.find("th")
-            value = row.find("td")
-            if not header or not value:
-                continue
-            key = header.get_text(strip=True).lower()
-            # Infobox lists carry no separators, so join their items explicitly.
-            items = [li.get_text(" ", strip=True) for li in value.find_all("li") if not li.find("li")]
-            val = clean_text(" · ".join(items) if items else value.get_text(" ", strip=True))
+    articles, resolved = fetch_articles(titles)
+    facts = fetch_facts([a["qid"] for a in articles.values()])
 
-            # Exact match: "Literal meaning" and "Venerated in" also contain "era".
-            if key == "era":
-                era = val
-            elif "school" in key or "tradition" in key:
-                school = val
-            elif "born" in key:
-                birth = val
-            elif "died" in key:
-                death = val
-            elif "notable idea" in key or "main interest" in key:
-                main_ideas = val
-            elif key.startswith("influenced") and "by" not in key:
-                influenced = val
-            elif "influenced by" in key:
-                influenced_by = val
+    missing = [t for t in curated if resolved.get(t, t) not in articles]
+    if missing:
+        print(f"[EXTRACT] WARNING: not found on Wikipedia: {', '.join(missing)}")
 
     return {
-        "philosopher_name": name,
-        "slug": slug,
-        "intro": intro,
-        "birth": birth,
-        "death": death,
-        "era": era,
-        "school": school,
-        "main_ideas": main_ideas,
-        "influenced": influenced,
-        "influenced_by": influenced_by,
-        "image_url": image_url,
-        "wikipedia_url": url,
-        "scraped_at": datetime.utcnow().isoformat(),
+        "articles": articles,
+        "facts": facts,
+        "curated": {resolved.get(t, t): name for t, name in curated.items() if t not in missing},
+        "missing": missing,
+        "existing": {slug: resolved.get(t, t) for slug, t in old_titles.items()},
     }
-
-
-def run_extract(limit: int = 100) -> list[dict]:
-    print(f"[EXTRACT] Fetching up to {limit} philosopher links...")
-    links = get_philosopher_links(limit)
-    print(f"[EXTRACT] Found {len(links)} links. Scraping...")
-
-    raw = []
-    for i, link in enumerate(links, 1):
-        try:
-            data = scrape_philosopher(link)
-            raw.append(data)
-            print(f"  [{i}/{len(links)}] OK: {data['philosopher_name']}")
-        except Exception as e:
-            print(f"  [{i}/{len(links)}] SKIP {link}: {e}")
-
-    # Save raw JSON snapshot
-    run_date = datetime.utcnow().strftime("%Y-%m-%d")
-    out_dir = f"raw_data/philosophers"
-    os.makedirs(out_dir, exist_ok=True)
-    out_file = f"{out_dir}/{run_date}.json"
-    with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(raw, f, indent=2, ensure_ascii=False)
-
-    print(f"[EXTRACT] Saved {len(raw)} records to {out_file}")
-    return raw

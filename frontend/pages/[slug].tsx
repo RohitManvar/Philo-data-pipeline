@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { ApiError, fetchPhilosopher, fetchPhilosophers, Philosopher } from "../lib/api";
-import { cleanText, factLine, secureUrl, splitLede, splitList, withoutAsides, year } from "../lib/clean";
+import { factLine, paragraphs, secureUrl, splitLede, splitList, year } from "../lib/clean";
 import { knownEra } from "../lib/eras";
 import { fetchSaved, removeSaved, saveNote, savePhilosopher } from "../lib/saved";
 import { useWaking } from "../hooks/useWaking";
@@ -96,13 +96,13 @@ function Actions({ p }: { p: Philosopher }) {
   );
 }
 
-function Names({ title, names }: { title: string; names: string[] }) {
+function Names({ title, names, people = {} }: { title: string; names: string[]; people?: Record<string, string> }) {
   if (!names.length) return null;
   return (
     <section>
       <h2>{title}</h2>
       <ul className="names">
-        {names.map((n) => <li key={n}><Link href={`/?q=${encodeURIComponent(n)}`}>{n}</Link></li>)}
+        {names.map((n) => <li key={n}>{people[n] ? <Link href={`/${people[n]}`}>{n}</Link> : n}</li>)}
       </ul>
     </section>
   );
@@ -137,8 +137,9 @@ function Related({ p }: { p: Philosopher }) {
 }
 
 function Article({ p }: { p: Philosopher }) {
-  const intro = cleanText(p.intro);
-  const [lede, rest] = splitLede(withoutAsides(intro));
+  const [first = "", ...others] = paragraphs(p.intro);
+  const [lede, rest] = splitLede(first);
+  const body = [rest, ...others].filter(Boolean);
   const ideas = splitList(p.main_ideas);
   const facts: [string, string][] = ([
     ["Born", year(p.birth)],
@@ -163,8 +164,8 @@ function Article({ p }: { p: Philosopher }) {
           <h1>{p.philosopher_name}</h1>
           <p className="entry-life">{factLine(p)}</p>
           <p className="entry-lede">{lede}</p>
-          {rest && <p className="entry-body">{rest}</p>}
           <Actions key={p.slug} p={p} />
+          {body.map((text) => <p key={text} className="entry-body">{text}</p>)}
 
           {ideas.length > 0 && (
             <section>
@@ -172,8 +173,8 @@ function Article({ p }: { p: Philosopher }) {
               <ul className="ideas">{ideas.map((i) => <li key={i}>{i}</li>)}</ul>
             </section>
           )}
-          <Names title="Influenced by" names={splitList(p.influenced_by)} />
-          <Names title="Influenced" names={splitList(p.influenced)} />
+          <Names title="Influenced by" names={splitList(p.influenced_by)} people={p.people} />
+          <Names title="Influenced" names={splitList(p.influenced)} people={p.people} />
 
           {p.wikipedia_url && (
             <p className="source">
@@ -190,7 +191,7 @@ function Article({ p }: { p: Philosopher }) {
 
 export default function PhilosopherPage({ initial, slug }: { initial: Philosopher | null; slug: string }) {
   const { data: p, status, retry } = useWaking(initial, () => fetchPhilosopher(slug), slug);
-  const summary = p ? withoutAsides(cleanText(p.intro)).slice(0, 155) : "";
+  const summary = p ? (paragraphs(p.intro)[0] || "").slice(0, 155) : "";
   const image = secureUrl(p?.image_url);
 
   return (
@@ -218,6 +219,7 @@ export const getServerSideProps: GetServerSideProps = async ({ params, res }) =>
   const slug = params!.slug as string;
   try {
     const initial = await fetchPhilosopher(slug);
+    if (initial.slug !== slug) return { redirect: { destination: `/${initial.slug}`, permanent: false } };
     res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
     return { props: { initial, slug } };
   } catch (e) {

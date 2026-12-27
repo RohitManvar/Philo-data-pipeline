@@ -3,14 +3,20 @@ from sqlalchemy.orm import Session
 from sqlalchemy import case, func, or_
 from datetime import date
 
-import sys
-sys.path.append("..")
-
 from database import get_db
 from models import Philosopher
-from schemas import PhilosopherOut, PhilosopherList
+from schemas import PhilosopherDetail, PhilosopherList, PhilosopherOut
 
 router = APIRouter(prefix="/philosophers", tags=["philosophers"])
+
+SEPARATOR = " · "
+CURATED = 1000  # the pipeline scores hand-picked thinkers above this
+FAME = (Philosopher.popularity.desc().nullslast(), Philosopher.id)
+
+
+def listed(db: Session):
+    """Every thinker once, leaving out pages that duplicate another."""
+    return db.query(Philosopher).filter(Philosopher.duplicate_of.is_(None))
 
 
 @router.get("", response_model=PhilosopherList)
@@ -20,8 +26,9 @@ def list_philosophers(
     db:    Session = Depends(get_db),
 ):
     offset = (page - 1) * limit
-    total = db.query(func.count(Philosopher.id)).scalar()
-    items = db.query(Philosopher).order_by(Philosopher.id).offset(offset).limit(limit).all()
+    query = listed(db)
+    total = query.count()
+    items = query.order_by(*FAME).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
@@ -34,7 +41,7 @@ def search_philosophers(
 ):
     offset = (page - 1) * limit
     pattern = f"%{q}%"
-    query = db.query(Philosopher).filter(
+    query = listed(db).filter(
         or_(
             Philosopher.philosopher_name.ilike(pattern),
             Philosopher.intro.ilike(pattern),
@@ -44,7 +51,7 @@ def search_philosophers(
     total = query.count()
     # People whose name matches come before people who merely mention the term.
     name_first = case((Philosopher.philosopher_name.ilike(pattern), 0), else_=1)
-    items = query.order_by(name_first, Philosopher.id).offset(offset).limit(limit).all()
+    items = query.order_by(name_first, *FAME).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
@@ -57,19 +64,21 @@ def filter_philosophers(
     db:    Session = Depends(get_db),
 ):
     offset = (page - 1) * limit
-    query = db.query(Philosopher)
+    query = listed(db)
     if era:
-        query = query.filter(Philosopher.era.ilike(f"%{era}%"))
+        query = query.filter(func.lower(Philosopher.era) == era.lower())
     if school:
-        query = query.filter(Philosopher.school.ilike(f"%{school}%"))
+        query = query.filter(
+            (SEPARATOR + Philosopher.school + SEPARATOR).ilike(f"%{SEPARATOR}{school}{SEPARATOR}%")
+        )
     total = query.count()
-    items = query.order_by(Philosopher.id).offset(offset).limit(limit).all()
+    items = query.order_by(*FAME).offset(offset).limit(limit).all()
     return {"total": total, "page": page, "limit": limit, "data": items}
 
 
 @router.get("/random", response_model=PhilosopherOut)
 def random_philosopher(db: Session = Depends(get_db)):
-    item = db.query(Philosopher).order_by(func.random()).first()
+    item = listed(db).order_by(func.random()).first()
     if not item:
         raise HTTPException(status_code=404, detail="No philosophers found")
     return item
@@ -78,11 +87,12 @@ def random_philosopher(db: Session = Depends(get_db)):
 @router.get("/daily", response_model=PhilosopherOut)
 def daily_philosopher(db: Session = Depends(get_db)):
     # The front page leads with this entry, so pick from the complete ones.
-    everyone = db.query(Philosopher)
+    everyone = listed(db)
     complete = everyone.filter(
         Philosopher.image_url.isnot(None), Philosopher.main_ideas.isnot(None)
     )
-    for query in (complete, everyone):
+    curated = complete.filter(Philosopher.popularity >= CURATED)
+    for query in (curated, complete, everyone):
         total = query.count()
         if total:
             day_index = date.today().toordinal() % total
@@ -90,9 +100,16 @@ def daily_philosopher(db: Session = Depends(get_db)):
     raise HTTPException(status_code=404, detail="No philosophers found")
 
 
-@router.get("/{slug}", response_model=PhilosopherOut)
+@router.get("/{slug}", response_model=PhilosopherDetail)
 def get_philosopher(slug: str, db: Session = Depends(get_db)):
     item = db.query(Philosopher).filter(Philosopher.slug == slug).first()
+    if item and item.duplicate_of:
+        item = db.query(Philosopher).filter(Philosopher.slug == item.duplicate_of).first()
     if not item:
         raise HTTPException(status_code=404, detail="Philosopher not found")
-    return item
+
+    names = [n for v in (item.influenced, item.influenced_by) if v for n in v.split(SEPARATOR)]
+    people = listed(db).filter(Philosopher.philosopher_name.in_(names)).all() if names else []
+    detail = PhilosopherDetail.model_validate(item)
+    detail.people = {p.philosopher_name: p.slug for p in people}
+    return detail

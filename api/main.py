@@ -1,3 +1,5 @@
+import time
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -8,20 +10,31 @@ from routers import philosophers, categories
 from routers import saved
 
 
+MIGRATIONS = [
+    "ALTER TABLE saved_philosophers ADD COLUMN IF NOT EXISTS note TEXT",
+    "ALTER TABLE philosophers ADD COLUMN IF NOT EXISTS popularity INTEGER",
+    "ALTER TABLE philosophers ADD COLUMN IF NOT EXISTS duplicate_of TEXT",
+]
+
+
+def migrate() -> None:
+    """Bring the database up to date. Safe to run repeatedly."""
+    Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        for statement in MIGRATIONS:
+            conn.execute(text(statement))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        Base.metadata.create_all(bind=engine)
-        # Add note column if it doesn't exist (safe to run repeatedly)
-        with engine.connect() as conn:
-            conn.execute(
-                text(
-                    "ALTER TABLE saved_philosophers ADD COLUMN IF NOT EXISTS note TEXT"
-                )
-            )
-            conn.commit()
-    except Exception as e:
-        print(f"Warning: migration step failed ({e})")
+    # Neon may be waking up, and queries fail without these columns, so keep trying.
+    for attempt in range(1, 4):
+        try:
+            migrate()
+            break
+        except Exception as e:
+            print(f"Warning: migration attempt {attempt} failed ({e})")
+            time.sleep(2 * attempt)
     yield
 
 app = FastAPI(title="Enlyghten API", version="1.0.0", lifespan=lifespan)

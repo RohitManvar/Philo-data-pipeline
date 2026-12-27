@@ -1,26 +1,23 @@
 from extract import run_extract
-from transform import run_transform
-from load import run_load, get_connection
+from load import fetch_existing, get_connection, prepare_schema, run_load
+from transform import check_quality, run_transform
 
 
-def run_pipeline(limit: int = 100):
-    print("=" * 40)
-    print("PHILO ETL PIPELINE STARTED")
-    print("=" * 40)
+def run_pipeline() -> None:
+    # Fail fast on database problems before spending minutes collecting.
+    conn = get_connection()
+    prepare_schema(conn)
+    existing = fetch_existing(conn)
+    conn.close()  # Neon drops idle connections, so reconnect to publish.
 
-    # Fail fast on DB config problems before spending minutes scraping.
-    print("[PREFLIGHT] Verifying database connectivity...")
-    get_connection().close()
-    print("[PREFLIGHT] Database reachable.")
+    raw = run_extract(existing)
+    rows, duplicates = run_transform(raw)
+    check_quality(rows, raw)
 
-    raw = run_extract(limit=limit)
-    clean = run_transform(raw)
-    run_load(clean)
-
-    print("=" * 40)
-    print("PIPELINE COMPLETE")
-    print("=" * 40)
+    conn = get_connection()
+    run_load(conn, rows, duplicates)
+    conn.close()
 
 
 if __name__ == "__main__":
-    run_pipeline(limit=300)
+    run_pipeline()

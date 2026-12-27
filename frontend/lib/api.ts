@@ -15,6 +15,8 @@ export interface Philosopher {
   image_url: string | null;
   wikipedia_url: string | null;
   scraped_at: string | null;
+  /** Influences who have a page here, by name. Only on a single philosopher. */
+  people?: Record<string, string>;
 }
 
 export interface PhilosopherList {

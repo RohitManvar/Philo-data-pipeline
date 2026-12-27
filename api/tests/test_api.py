@@ -90,3 +90,39 @@ def test_pages_cover_every_philosopher_once(client):
     for page in (1, 2, 3):
         slugs += [p["slug"] for p in client.get(f"/philosophers?page={page}&limit=10").json()["data"]]
     assert slugs == [f"p{i}" for i in range(25)]
+
+
+def add(**fields):
+    with next(app.dependency_overrides[get_db]()) as db:
+        db.add(Philosopher(**{"intro": "x", **fields}))
+        db.commit()
+
+
+def test_famous_thinkers_come_first_and_duplicates_are_hidden(client):
+    add(philosopher_name="Kant", slug="kant", popularity=1257)
+    add(philosopher_name="I. Kant", slug="i-kant", duplicate_of="kant")
+    listing = client.get("/philosophers?limit=100").json()
+    assert listing["data"][0]["slug"] == "kant"
+    assert listing["total"] == 26
+    assert client.get("/philosophers/i-kant").json()["slug"] == "kant"
+
+
+def test_era_filter_is_exact(client):
+    add(philosopher_name="Locke", slug="locke", era="Early Modern")
+    add(philosopher_name="Mill", slug="mill", era="Modern")
+    data = client.get("/philosophers/filter?era=Modern").json()["data"]
+    assert [p["slug"] for p in data] == ["mill"]
+
+
+def test_schools_are_split_counted_and_matched_whole(client):
+    for i in range(3):
+        add(philosopher_name=f"S{i}", slug=f"s{i}", school="Ethics · Platonism")
+    add(philosopher_name="Plotinus", slug="plotinus", school="Neoplatonism")
+    assert client.get("/categories/schools").json() == ["Ethics", "Platonism"]
+    assert client.get("/philosophers/filter?school=Platonism").json()["total"] == 3
+
+
+def test_influences_link_to_pages_that_exist(client):
+    add(philosopher_name="Plato", slug="plato", influenced_by="Socrates · Homer")
+    add(philosopher_name="Socrates", slug="socrates")
+    assert client.get("/philosophers/plato").json()["people"] == {"Socrates": "socrates"}

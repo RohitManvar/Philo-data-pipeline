@@ -53,6 +53,11 @@ export function withoutAsides(text: string): string {
   return out.replace(/\s+([,.;:])/g, "$1");
 }
 
+/** The introduction as clean paragraphs. */
+export function paragraphs(intro: string): string[] {
+  return intro.split(/\n{2,}/).map((p) => withoutAsides(cleanText(p))).filter(Boolean);
+}
+
 /** Split off the first sentence without tripping on "c.", "St." or initials. */
 export function splitLede(text: string): [string, string] {
   const ends = /[.!?]["”’]?\s+(?=["“‘]?[A-Z])/g;
@@ -70,6 +75,7 @@ export function splitLede(text: string): [string, string] {
 export function splitList(raw: string | null | undefined): string[] {
   const text = cleanText(raw);
   if (!text) return [];
+  if (text.includes(" · ")) return text.split(" · ").filter(Boolean);
   const parts = text.split(/\s*[,·;]\s*/).filter(Boolean);
   if (parts.length > 1 || text.length < 40) return parts;
 

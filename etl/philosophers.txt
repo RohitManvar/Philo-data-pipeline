@@ -1,0 +1,336 @@
+# The thinkers Enlyghten always covers: one English Wikipedia title per line.
+# Add "| Name" to show a shorter name than the article's title.
+# Everything else (dates, era, schools, influences, portrait) is looked up.
+
+# Greek and Roman
+Thales of Miletus
+Anaximander
+Anaximenes of Miletus
+Pythagoras
+Heraclitus
+Parmenides
+Zeno of Elea
+Empedocles
+Anaxagoras
+Leucippus
+Democritus
+Protagoras
+Gorgias
+Socrates
+Plato
+Aristotle
+Antisthenes
+Diogenes
+Aristippus
+Xenophon
+Theophrastus
+Epicurus
+Zeno of Citium
+Cleanthes
+Chrysippus
+Pyrrho
+Carneades
+Cicero
+Lucretius
+Seneca the Younger
+Musonius Rufus
+Epictetus
+Plutarch
+Marcus Aurelius
+Sextus Empiricus
+Plotinus
+Porphyry (philosopher)
+Iamblichus
+Proclus
+Hypatia
+Philo
+
+# Indian
+Yajnavalkya
+Gargi Vachaknavi
+Kapila
+The Buddha
+Mahavira
+Kanada (philosopher)
+Patanjali
+Chanakya
+Nagarjuna
+Vasubandhu
+Asanga
+Dignāga
+Dharmakirti
+Bhartṛhari
+Kumārila Bhaṭṭa
+Adi Shankara
+Abhinavagupta
+Ramanuja
+Madhvacharya
+Gaṅgeśa
+Kabir
+Guru Nanak
+Ramakrishna
+Swami Vivekananda
+Rabindranath Tagore
+Mahatma Gandhi
+Sri Aurobindo
+Ramana Maharshi
+Muhammad Iqbal
+Sarvepalli Radhakrishnan
+B. R. Ambedkar
+Jiddu Krishnamurti
+Rajneesh | Osho
+Amartya Sen
+Bimal Krishna Matilal
+
+# Chinese, Japanese, Korean, Tibetan
+Confucius
+Laozi
+Mozi
+Mencius
+Zhuang Zhou
+Hui Shi
+Gongsun Long
+Xunzi (philosopher)
+Han Fei
+Sun Tzu
+Dong Zhongshu
+Wang Bi
+Bodhidharma
+Huineng
+Zhu Xi
+Wang Yangming
+Dai Zhen
+Kūkai
+Dōgen
+Nishida Kitaro
+D. T. Suzuki
+Watsuji Tetsurō
+Keiji Nishitani
+Wonhyo
+Yi Hwang
+Yi I
+Je Tsongkhapa
+Hu Shih
+Feng Youlan
+
+# Islamic and Jewish
+Al-Kindi
+Al-Farabi
+Abu Bakr al-Razi
+Avicenna
+Al-Ghazali
+Ibn Bajja
+Ibn Tufayl
+Averroes
+Shihab al-Din Yahya ibn Habash Suhrawardi | Suhrawardi
+Ibn Arabi
+Rumi
+Nasir al-Din al-Tusi
+Ibn Taymiyya
+Ibn Khaldun
+Mulla Sadra
+Saadia Gaon
+Solomon ibn Gabirol
+Judah Halevi
+Maimonides
+Gersonides
+
+# Medieval and Renaissance Europe
+Augustine of Hippo
+Boethius
+John Scotus Eriugena
+Anselm of Canterbury
+Peter Abelard
+Hildegard of Bingen
+Albertus Magnus
+Roger Bacon
+Bonaventure
+Thomas Aquinas
+Duns Scotus
+Meister Eckhart
+William of Ockham
+Christine de Pizan
+Nicholas of Cusa
+Marsilio Ficino
+Giovanni Pico della Mirandola
+Erasmus
+Niccolò Machiavelli
+Thomas More
+Michel de Montaigne
+Francisco Suárez
+Giordano Bruno
+
+# Early modern
+Francis Bacon
+Hugo Grotius
+Thomas Hobbes
+René Descartes
+Elisabeth of the Palatinate | Elisabeth of Bohemia
+Blaise Pascal
+Margaret Cavendish, Duchess of Newcastle-upon-Tyne | Margaret Cavendish
+Anne Conway (philosopher)
+Baruch Spinoza
+John Locke
+Nicolas Malebranche
+Gottfried Wilhelm Leibniz
+Pierre Bayle
+Mary Astell
+Émilie du Châtelet
+Giambattista Vico
+George Berkeley
+Montesquieu
+Francis Hutcheson (philosopher)
+Voltaire
+Thomas Reid
+David Hume
+Jean-Jacques Rousseau
+Denis Diderot
+Adam Smith
+Immanuel Kant
+Edmund Burke
+Moses Mendelssohn
+Anton Wilhelm Amo
+Thomas Paine
+Jeremy Bentham
+Johann Gottfried Herder
+Mary Wollstonecraft
+Marquis de Condorcet
+
+# Nineteenth century
+Johann Gottlieb Fichte
+Friedrich Schleiermacher
+Georg Wilhelm Friedrich Hegel
+Friedrich Wilhelm Joseph Schelling
+Arthur Schopenhauer
+Auguste Comte
+Ralph Waldo Emerson
+Ludwig Feuerbach
+Max Stirner
+John Stuart Mill
+Harriet Taylor Mill
+Pierre-Joseph Proudhon
+Søren Kierkegaard
+Henry David Thoreau
+Mikhail Bakunin
+Karl Marx
+Friedrich Engels
+Herbert Spencer
+Wilhelm Dilthey
+Franz Brentano
+Charles Sanders Peirce
+William James
+Peter Kropotkin
+Friedrich Nietzsche
+Vladimir Solovyov (philosopher)
+Gottlob Frege
+Émile Durkheim
+
+# Twentieth century and after
+Ferdinand de Saussure
+Edmund Husserl
+Henri Bergson
+John Dewey
+Alfred North Whitehead
+George Santayana
+Max Weber
+Benedetto Croce
+W. E. B. Du Bois
+Bertrand Russell
+G. E. Moore
+Max Scheler
+Ernst Cassirer
+Martin Buber
+José Ortega y Gasset
+Miguel de Unamuno
+Karl Jaspers
+György Lukács
+Ludwig Wittgenstein
+Martin Heidegger
+Gabriel Marcel
+Rudolf Carnap
+Antonio Gramsci
+Walter Benjamin
+Max Horkheimer
+Herbert Marcuse
+Hans-Georg Gadamer
+Friedrich Hayek
+Edith Stein
+Susanne Langer
+Gilbert Ryle
+Karl Popper
+Theodor W. Adorno
+Jean-Paul Sartre
+Ayn Rand
+Emmanuel Levinas
+Hannah Arendt
+Simone de Beauvoir
+Maurice Merleau-Ponty
+Willard Van Orman Quine
+Simone Weil
+Claude Lévi-Strauss
+Isaiah Berlin
+A. J. Ayer
+J. L. Austin
+Emil Cioran
+Albert Camus
+Paul Ricœur
+Roland Barthes
+Donald Davidson (philosopher)
+Louis Althusser
+G. E. M. Anscombe
+Philippa Foot
+Iris Murdoch
+Mary Midgley
+P. F. Strawson
+John Rawls
+Thomas Kuhn
+Paul Feyerabend
+Imre Lakatos
+Frantz Fanon
+Gilles Deleuze
+Michel Foucault
+Hilary Putnam
+Noam Chomsky
+Jean Baudrillard
+Jürgen Habermas
+Bernard Williams
+Alasdair MacIntyre
+Jacques Derrida
+Luce Irigaray
+Richard Rorty
+John Searle
+Charles Taylor (philosopher)
+Ronald Dworkin
+Alain Badiou
+Thomas Nagel
+Robert Nozick
+Saul Kripke
+Julia Kristeva
+Derek Parfit
+Daniel Dennett
+Giorgio Agamben
+Angela Davis
+Gayatri Chakravorty Spivak
+Peter Singer
+Martha Nussbaum
+Slavoj Žižek
+bell hooks
+Michael Sandel
+Cornel West
+Judith Butler
+Kwame Anthony Appiah
+Byung-Chul Han
+David Chalmers
+
+# Africa and the Americas
+Zera Yacob (philosopher)
+Kwasi Wiredu
+Kwame Nkrumah
+Paulin J. Hountondji
+Henry Odera Oruka
+Achille Mbembe
+Léopold Sédar Senghor
+Sor Juana Inés de la Cruz
+José Carlos Mariátegui
+Enrique Dussel
+Paulo Freire

@@ -33,10 +33,12 @@ philo-data-pipeline/
 │   │   └── categories.py      # Eras and schools
 │   ├── requirements.txt
 │   └── Dockerfile
-├── etl/                        # ETL pipeline
-│   ├── extract.py
-│   ├── transform.py
-│   ├── load.py
+├── etl/                        # Data pipeline
+│   ├── philosophers.txt        # The thinkers the site always covers; edit to add one
+│   ├── wiki.py                 # Rate-limited, batched Wikipedia and Wikidata access
+│   ├── extract.py              # Text and portraits (Wikipedia), facts (Wikidata)
+│   ├── transform.py            # Dates, eras, lists, slugs, quality checks
+│   ├── load.py                 # Publishes in one transaction
 │   └── pipeline.py
 ├── frontend/                   # Next.js app
 │   ├── pages/
@@ -50,7 +52,7 @@ philo-data-pipeline/
 │   ├── lib/                    # API client, text clean-up, theme
 │   └── styles/globals.css
 ├── .github/workflows/          # GitHub Actions — ETL runs every 2 days
-├── raw_data/                   # Source JSON data
+├── raw_data/                   # Early data snapshots
 └── docker-compose.yml          # Local dev: PostgreSQL + FastAPI
 ```
 
@@ -142,13 +144,20 @@ INTERNAL_API_SECRET=a_long_random_string
 ## Tests
 
 ```bash
-pip install -r api/requirements-dev.txt
+pip install -r api/requirements-dev.txt -r etl/requirements-dev.txt
 pytest api/tests
+pytest etl/tests
 ```
 
-## ETL Schedule
+## Data Pipeline
 
-The ETL pipeline runs automatically every 2 days via GitHub Actions, fetching fresh philosopher data and loading it into the production database on Neon.
+Runs every 2 days via GitHub Actions.
+
+1. **Who:** the hand-picked list in `etl/philosophers.txt`, plus every page the site already has.
+2. **Text and portraits** come from Wikipedia; **dates, schools and influences** from Wikidata.
+3. **Eras** follow from when each thinker was at work, so they are consistent.
+4. **Quality checks** stop the run before publishing if too many names, eras, portraits or schools are missing.
+5. **Publishing** is a single transaction. Pages keep their addresses, and nothing is deleted.
 
 ## DB Migrations
 
