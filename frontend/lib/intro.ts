@@ -18,3 +18,9 @@ clearTimeout(t);ev.forEach(function(n){removeEventListener(n,leave)});
 d.dataset.intro="leave";setTimeout(function(){delete d.dataset.intro},${LEAVE_MS})}
 ["socrates","plato","aristotle"].forEach(function(n){new Image().src="/intro/"+n+".webp"});
 d.dataset.intro="play";ev.forEach(function(n){addEventListener(n,leave,{passive:true})})})()`;
+
+/** Loads the front page afresh with the animation playing again. */
+export function replayIntro() {
+  try { sessionStorage.removeItem(KEY); } catch {}
+  window.location.assign("/");
+}
