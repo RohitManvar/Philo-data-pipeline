@@ -1,5 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
+import BackButton from "../components/BackButton";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/router";
 
@@ -10,6 +11,7 @@ export default function SignInPage() {
   return (
     <>
       <Head><title>Sign In — Enlyghten</title></Head>
+      <div className="signin-top"><BackButton /></div>
       <main className="signin">
         <Link href="/" className="wordmark">Enl<i>y</i>ghten</Link>
         <h1>Keep a reading list</h1>
@@ -24,7 +26,6 @@ export default function SignInPage() {
           Continue with Google
         </button>
         {router.query.error && <p className="error" role="alert">Google sign-in didn&rsquo;t finish. Try again.</p>}
-        <Link href="/" className="back">Back to the front page</Link>
       </main>
     </>
   );

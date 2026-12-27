@@ -48,9 +48,9 @@ export default function AboutPage() {
 
             <h2>The Data</h2>
             <p>
-              Philosopher profiles are drawn from Wikipedia via a custom ETL pipeline that scrapes,
-              cleans, and stores structured data into PostgreSQL. The pipeline runs automatically
-              every two days, keeping the archive current. All source data is open and attributed.
+              Biographies and portraits come from Wikipedia; dates, schools and influences come from
+              Wikidata. A Python pipeline collects them every two days, checks their quality and
+              stores them in PostgreSQL. The thinkers it always covers are chosen by hand.
             </p>
 
             <blockquote>
@@ -63,7 +63,7 @@ export default function AboutPage() {
             <h2>The masthead</h2>
             <dl>
               <div><dt>Editor and developer</dt><dd>Rohit Manvar</dd></div>
-              <div><dt>Source</dt><dd>Wikipedia</dd></div>
+              <div><dt>Source</dt><dd>Wikipedia and Wikidata</dd></div>
               <div><dt>Built with</dt><dd>Python, PostgreSQL, FastAPI and Next.js</dd></div>
               <div><dt>Code</dt><dd><a href="https://github.com/RohitManvar/Philo-data-pipeline">Philo-data-pipeline on GitHub</a></dd></div>
             </dl>

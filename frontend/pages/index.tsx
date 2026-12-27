@@ -7,7 +7,7 @@ import {
   fetchDailyPhilosopher, fetchEras, fetchPhilosophers, fetchRandomPhilosopher, fetchSchools,
   Philosopher, PhilosopherList,
 } from "../lib/api";
-import { cleanText, factLine, isCleanSchool, splitLede, splitList, withoutAsides } from "../lib/clean";
+import { factLine, isCleanSchool, paragraphs, splitLede, splitList } from "../lib/clean";
 import { ERAS } from "../lib/eras";
 import { useWaking } from "../hooks/useWaking";
 import Footer from "../components/Footer";
@@ -61,7 +61,7 @@ function Masthead() {
 }
 
 function LeadStory({ p }: { p: Philosopher }) {
-  const [lede, rest] = splitLede(withoutAsides(cleanText(p.intro)));
+  const [lede, rest] = splitLede(paragraphs(p.intro)[0] || "");
   const ideas = splitList(p.main_ideas).slice(0, 4);
   return (
     <article className="lead">

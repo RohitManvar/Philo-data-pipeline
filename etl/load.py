@@ -1,7 +1,9 @@
-import psycopg2
-import psycopg2.extras
 import os
 import time
+from pathlib import Path
+
+import psycopg2
+import psycopg2.extras
 
 
 def _check_host(host: str) -> None:
@@ -45,79 +47,47 @@ def get_connection():
     raise last_err
 
 
+COLUMNS = [
+    "philosopher_name", "slug", "intro", "birth", "death", "era", "school",
+    "main_ideas", "influenced", "influenced_by", "image_url", "wikipedia_url",
+    "popularity", "scraped_at",
+]
+# Sources sometimes drop these; an older value beats none.
+KEEP_IF_MISSING = {"birth", "death", "main_ideas", "image_url"}
+
 UPSERT_SQL = """
-INSERT INTO philosophers (
-    philosopher_name, slug, intro, birth, death,
-    era, school, main_ideas, influenced, influenced_by,
-    image_url, wikipedia_url, scraped_at
-) VALUES (
-    %(philosopher_name)s, %(slug)s, %(intro)s, %(birth)s, %(death)s,
-    %(era)s, %(school)s, %(main_ideas)s, %(influenced)s, %(influenced_by)s,
-    %(image_url)s, %(wikipedia_url)s, %(scraped_at)s
+INSERT INTO philosophers ({columns}) VALUES ({values})
+ON CONFLICT (slug) DO UPDATE SET {updates}, duplicate_of = NULL
+""".format(
+    columns=", ".join(COLUMNS),
+    values=", ".join(f"%({c})s" for c in COLUMNS),
+    updates=", ".join(
+        f"{c} = COALESCE(EXCLUDED.{c}, philosophers.{c})" if c in KEEP_IF_MISSING else f"{c} = EXCLUDED.{c}"
+        for c in COLUMNS if c != "slug"
+    ),
 )
-ON CONFLICT (slug) DO UPDATE SET
-    philosopher_name = EXCLUDED.philosopher_name,
-    intro            = EXCLUDED.intro,
-    birth            = EXCLUDED.birth,
-    death            = EXCLUDED.death,
-    era              = EXCLUDED.era,
-    school           = EXCLUDED.school,
-    main_ideas       = EXCLUDED.main_ideas,
-    influenced       = EXCLUDED.influenced,
-    influenced_by    = EXCLUDED.influenced_by,
-    image_url        = EXCLUDED.image_url,
-    wikipedia_url    = EXCLUDED.wikipedia_url,
-    scraped_at       = EXCLUDED.scraped_at;
-"""
+
+SCHEMA_FILE = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
 
 
-CREATE_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS philosophers (
-    id               SERIAL PRIMARY KEY,
-    philosopher_name TEXT        NOT NULL,
-    slug             TEXT        NOT NULL UNIQUE,
-    intro            TEXT        NOT NULL,
-    birth            TEXT,
-    death            TEXT,
-    era              TEXT,
-    school           TEXT,
-    main_ideas       TEXT,
-    influenced       TEXT,
-    influenced_by    TEXT,
-    image_url        TEXT,
-    wikipedia_url    TEXT,
-    scraped_at       TIMESTAMP,
-    created_at       TIMESTAMP   DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_philosophers_era    ON philosophers (era);
-CREATE INDEX IF NOT EXISTS idx_philosophers_school ON philosophers (school);
-CREATE INDEX IF NOT EXISTS idx_philosophers_slug   ON philosophers (slug);
-CREATE INDEX IF NOT EXISTS idx_philosophers_fts ON philosophers
-    USING GIN (to_tsvector('english', philosopher_name || ' ' || COALESCE(intro, '') || ' ' || COALESCE(main_ideas, '')));
-"""
+def prepare_schema(conn) -> None:
+    with conn, conn.cursor() as cur:
+        cur.execute(SCHEMA_FILE.read_text())
 
 
-def run_load(records: list[dict]) -> None:
-    print(f"[LOAD] Connecting to PostgreSQL...")
-    conn = get_connection()
-    cur = conn.cursor()
-    cur.execute(CREATE_SCHEMA_SQL)
-    conn.commit()
+def fetch_existing(conn) -> list[dict]:
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT slug, wikipedia_url FROM philosophers ORDER BY id")
+        return [{"slug": slug, "wikipedia_url": url} for slug, url in cur.fetchall()]
 
-    success = 0
-    for record in records:
-        # A savepoint per record: one bad row must not undo the good ones.
-        cur.execute("SAVEPOINT one_record")
-        try:
-            cur.execute(UPSERT_SQL, record)
-            cur.execute("RELEASE SAVEPOINT one_record")
-            success += 1
-        except Exception as e:
-            cur.execute("ROLLBACK TO SAVEPOINT one_record")
-            print(f"  ERROR loading {record.get('philosopher_name')}: {e}")
-            continue
 
-    conn.commit()
-    cur.close()
-    conn.close()
-    print(f"[LOAD] Loaded {success}/{len(records)} records into PostgreSQL")
+def run_load(conn, records: list[dict], duplicates: dict[str, str]) -> None:
+    """Publish everything in one transaction: readers see the old data or the new, never a mix."""
+    with conn, conn.cursor() as cur:
+        psycopg2.extras.execute_batch(cur, UPSERT_SQL, records)
+        psycopg2.extras.execute_batch(
+            cur,
+            "UPDATE philosophers SET duplicate_of = %s WHERE slug = %s",
+            [(main, slug) for slug, main in duplicates.items()],
+        )
+    print(f"[LOAD] Published {len(records)} thinkers; hid {len(duplicates)} duplicate pages")

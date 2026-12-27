@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Philosopher } from "../lib/api";
-import { cleanText, factLine, secureUrl, withoutAsides } from "../lib/clean";
+import { factLine, paragraphs, secureUrl } from "../lib/clean";
 import Portrait from "./Portrait";
 
 export default function PhilosopherCard({ p }: { p: Philosopher }) {
@@ -12,7 +12,7 @@ export default function PhilosopherCard({ p }: { p: Philosopher }) {
       {hasPicture && <Portrait p={p} />}
       <h3><Link href={`/${p.slug}`} className="card-link">{p.philosopher_name}</Link></h3>
       {facts && <p className="card-facts">{facts}</p>}
-      <p className="card-intro">{withoutAsides(cleanText(p.intro))}</p>
+      <p className="card-intro">{paragraphs(p.intro)[0]}</p>
     </li>
   );
 }

@@ -21,6 +21,11 @@ class PhilosopherOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PhilosopherDetail(PhilosopherOut):
+    # Influences who have a page here: name -> slug
+    people: dict[str, str] = {}
+
+
 class PhilosopherList(BaseModel):
     total:  int
     page:   int

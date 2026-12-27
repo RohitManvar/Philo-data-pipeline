@@ -1,4 +1,5 @@
 import "../styles/globals.css";
+import { moves } from "../components/BackButton";
 import type { AppProps } from "next/app";
 import { Inter, Old_Standard_TT, Source_Serif_4 } from "next/font/google";
 import { useRouter } from "next/router";
@@ -16,12 +17,13 @@ export default function App({ Component, pageProps: { session, ...pageProps } }:
   useEffect(() => {
     const start = () => setLoading(true);
     const stop = () => setLoading(false);
+    const done = () => { moves.count += 1; stop(); };
     router.events.on("routeChangeStart", start);
-    router.events.on("routeChangeComplete", stop);
+    router.events.on("routeChangeComplete", done);
     router.events.on("routeChangeError", stop);
     return () => {
       router.events.off("routeChangeStart", start);
-      router.events.off("routeChangeComplete", stop);
+      router.events.off("routeChangeComplete", done);
       router.events.off("routeChangeError", stop);
     };
   }, [router.events]);

@@ -32,5 +32,7 @@ class Philosopher(Base):
     influenced_by    = Column(Text)
     image_url        = Column(Text)
     wikipedia_url    = Column(Text)
+    popularity       = Column(Integer)
+    duplicate_of     = Column(Text)
     scraped_at       = Column(TIMESTAMP)
     created_at       = Column(TIMESTAMP, server_default=func.now())

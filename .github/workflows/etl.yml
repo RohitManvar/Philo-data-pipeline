@@ -5,16 +5,20 @@ on:
     - cron: "0 2 */2 * *"  # runs every 2 days at 2am UTC
   workflow_dispatch:        # allows manual trigger from GitHub UI
 
+permissions:
+  contents: read
+  actions: write  # to keep the schedule alive, below
+
 jobs:
   run-etl:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -31,3 +35,10 @@ jobs:
         run: |
           cd etl
           python pipeline.py
+
+      # GitHub turns schedules off after 60 quiet days; re-enabling resets the count.
+      - name: Keep the schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/etl.yml/enable"

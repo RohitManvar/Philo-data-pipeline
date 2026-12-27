@@ -16,6 +16,8 @@ export function cleanText(raw: string | null | undefined): string {
 /** Reduce a raw Wikipedia birth/death string to a year: "1724", "c. 428 BC", "4th century BC". */
 export function year(raw: string | null | undefined): string {
   if (!raw) return "";
+  const decade = raw.match(/\b\d{2,4}s\b(?:\s*(?:BCE?|CE|AD)\b)?/);
+  if (decade) return decade[0];
   const circa = /\b(c\.|circa|ca\.)/i.test(raw) ? "c. " : "";
   const era = raw.match(/\b(\d{1,4})(?:\s*[–/-]\s*\d+)?\s*(BCE?|CE|AD)\b/);
   if (era) return `${circa}${era[1]} ${era[2]}`;
@@ -53,6 +55,11 @@ export function withoutAsides(text: string): string {
   return out.replace(/\s+([,.;:])/g, "$1");
 }
 
+/** The introduction as clean paragraphs. */
+export function paragraphs(intro: string): string[] {
+  return intro.split(/\n{2,}/).map((p) => withoutAsides(cleanText(p))).filter(Boolean);
+}
+
 /** Split off the first sentence without tripping on "c.", "St." or initials. */
 export function splitLede(text: string): [string, string] {
   const ends = /[.!?]["”’]?\s+(?=["“‘]?[A-Z])/g;
@@ -70,6 +77,7 @@ export function splitLede(text: string): [string, string] {
 export function splitList(raw: string | null | undefined): string[] {
   const text = cleanText(raw);
   if (!text) return [];
+  if (text.includes(" · ")) return text.split(" · ").filter(Boolean);
   const parts = text.split(/\s*[,·;]\s*/).filter(Boolean);
   if (parts.length > 1 || text.length < 40) return parts;
 
