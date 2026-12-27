@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { replayIntro } from "../lib/intro";
 
 export default function Footer() {
   return (
@@ -9,6 +10,7 @@ export default function Footer() {
         <Link href="/about">About</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
+        <button type="button" className="footer-intro" onClick={replayIntro}>Watch the intro</button>
       </nav>
       <p>
         Biographies adapted from <a href="https://en.wikipedia.org">Wikipedia</a> under{" "}
