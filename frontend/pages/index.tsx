@@ -11,6 +11,7 @@ import { factLine, isCleanSchool, paragraphs, splitLede, splitList } from "../li
 import { ERAS } from "../lib/eras";
 import { useWaking } from "../hooks/useWaking";
 import Footer from "../components/Footer";
+import Intro from "../components/Intro";
 import Navbar from "../components/Navbar";
 import PhilosopherCard from "../components/PhilosopherCard";
 import Portrait from "../components/Portrait";
@@ -119,6 +120,7 @@ export default function Home({ initial, view }: { initial: HomeData | null; view
         <meta property="og:description" content="A daily newspaper of philosophy." />
       </Head>
 
+      {frontPage && <Intro />}
       <Navbar front={frontPage} />
       <div className="shell">
         {frontPage && <Masthead />}

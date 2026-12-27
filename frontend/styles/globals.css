@@ -235,6 +235,51 @@ small { font-family: var(--sans); font-size: 13px; color: var(--ink-3); }
 .footer nav a:hover { color: var(--accent); }
 .footer p { grid-column: 1 / -1; color: var(--ink-3); }
 
+/* ── Opening animation ──────────────────────────────────── */
+/* Faces arrive, a line links teacher to pupil, then the scene becomes a front page. */
+.intro { display: none; }
+[data-intro="play"] { overflow: hidden; }
+[data-intro] .intro {
+  --w: min(max(860px, 46vw), 100vw - 36px, 130vh - 165px);
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: var(--paper); border-bottom: 1px solid var(--ink);
+}
+[data-intro="leave"] .intro { transform: translateY(-101%); transition: transform .7s cubic-bezier(.7, 0, .2, 1); pointer-events: none; }
+.intro-skip { position: absolute; top: 16px; right: 18px; z-index: 1; background: var(--paper); }
+.intro-stage { width: var(--w); text-align: center; animation: intro-settle .9s 4.2s cubic-bezier(.3, 0, .1, 1) both; }
+.intro-name {
+  font-family: var(--display); font-size: calc(var(--w) * .2); line-height: .92; letter-spacing: -0.035em;
+  padding-bottom: .16em; margin-bottom: calc(var(--w) * .035); border-bottom: 4px double var(--ink);
+  animation: intro-unroll .9s 4.4s cubic-bezier(.3, 0, .1, 1) both;
+}
+.intro-row { display: flex; }
+.intro-row figure { flex: 1; min-width: 0; }
+.intro-row figure > div { overflow: hidden; aspect-ratio: 4 / 5; background: var(--paper-2); animation: intro-rise .9s .15s cubic-bezier(.2, .7, .1, 1) both; }
+.intro-row img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: var(--img-blend); animation: intro-zoom 6s .15s ease-out both; }
+.intro-row figcaption { margin-top: 10px; font-size: clamp(12.5px, calc(var(--w) * .042), 24px); line-height: 1.2; animation: intro-fade .5s .7s both; }
+.intro-row figure:nth-of-type(2) > div, .intro-row figure:nth-of-type(2) img { animation-delay: .4s; }
+.intro-row figure:nth-of-type(2) figcaption { animation-delay: .95s; }
+.intro-row figure:nth-of-type(3) > div, .intro-row figure:nth-of-type(3) img { animation-delay: .65s; }
+.intro-row figure:nth-of-type(3) figcaption { animation-delay: 1.2s; }
+.intro-link {
+  position: relative; flex: none; width: max(42px, calc(var(--w) * .1)); margin-top: calc(var(--w) * .13 - 14px); height: 28px;
+  font-size: clamp(13px, calc(var(--w) * .022), 22px); font-style: italic; line-height: 22px; color: var(--accent);
+  animation: intro-draw .6s 2.2s ease-in-out both;
+}
+.intro-link::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); }
+.intro-link ~ .intro-link { animation-delay: 2.8s; }
+.intro-says { display: grid; margin-top: calc(var(--w) * .045); font-family: var(--display); font-size: clamp(23px, calc(var(--w) * .056), 60px); line-height: 1.12; }
+.intro-says p { grid-area: 1 / 1; animation: intro-say 1.95s .15s both; }
+.intro-says p:nth-child(2) { animation-delay: 2.15s; }
+.intro-says p:nth-child(3) { animation: intro-fade .5s 4.5s both; }
+@keyframes intro-settle { from { transform: translateY(calc(var(--w) * -.115)); } }
+@keyframes intro-unroll { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -2% 0 0); } }
+@keyframes intro-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes intro-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes intro-zoom { from { transform: scale(1.18); } }
+@keyframes intro-fade { from { opacity: 0; } }
+@keyframes intro-say { 0%, 100% { opacity: 0; } 18%, 86% { opacity: 1; } }
+
 /* ── Smaller screens ────────────────────────────────────── */
 @media (max-width: 1000px) {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -287,6 +332,8 @@ small { font-family: var(--sans); font-size: 13px; color: var(--ink-3); }
   .index-group h2 { font-size: 36px; }
   .index-group ul { columns: 1; }
   .footer { grid-template-columns: 1fr; margin-top: 64px; }
+  .intro-row figure > div { aspect-ratio: 5 / 8; }
+  .intro-link { margin-top: calc(var(--w) * .19 - 14px); }
 }
 /* The smallest phones, and folded ones. */
 @media (max-width: 350px) {
