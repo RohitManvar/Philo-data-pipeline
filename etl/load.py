@@ -106,11 +106,14 @@ def run_load(records: list[dict]) -> None:
 
     success = 0
     for record in records:
+        # A savepoint per record: one bad row must not undo the good ones.
+        cur.execute("SAVEPOINT one_record")
         try:
             cur.execute(UPSERT_SQL, record)
+            cur.execute("RELEASE SAVEPOINT one_record")
             success += 1
         except Exception as e:
-            conn.rollback()
+            cur.execute("ROLLBACK TO SAVEPOINT one_record")
             print(f"  ERROR loading {record.get('philosopher_name')}: {e}")
             continue
 

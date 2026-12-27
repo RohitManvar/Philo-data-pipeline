@@ -177,7 +177,8 @@ def scrape_philosopher(url: str) -> dict:
             key = header.get_text(strip=True).lower()
             val = clean_text(value.get_text(" ", strip=True))
 
-            if "era" in key:
+            # Exact match: "Literal meaning" and "Venerated in" also contain "era".
+            if key == "era":
                 era = val
             elif "school" in key or "tradition" in key:
                 school = val
